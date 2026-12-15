@@ -1,0 +1,459 @@
+import React, { useState, useEffect, useCallback } from 'react';
+import { useTimelineState } from './hooks/useTimelineState';
+import { Header } from './components/header/Header';
+import { MediaLibrary } from './components/media/MediaLibrary';
+import { TextTemplates } from './components/text/TextTemplates';
+import { VideoPlayer } from './components/player/VideoPlayer';
+import { Timeline } from './components/timeline/Timeline';
+import { Inspector } from './components/inspector/Inspector';
+import { ExportModal } from './components/export/ExportModal';
+import { ShortcutsModal } from './components/modals/ShortcutsModal';
+import { ProjectManagerModal } from './components/project/ProjectManagerModal';
+import { Film, Type, SlidersHorizontal, Loader2, CheckCircle2 } from 'lucide-react';
+import { MediaItem, AddClipOptions } from './types';
+import { generateWaveformData } from './services/waveform';
+
+export default function App() {
+  const {
+    settings,
+    tracks,
+    clips,
+    mediaLibrary,
+    currentTime,
+    isPlaying,
+    selectedClipId,
+    selectedClip,
+    zoom,
+    isSnapping,
+    isLoadingSamples,
+    mediaMap,
+    totalTimelineDuration,
+
+    setCurrentTime,
+    setIsPlaying,
+    setSelectedClipId,
+    setZoom,
+    setIsSnapping,
+
+    fitTimeline,
+    addMediaItem,
+    removeMediaItem,
+    clearMediaLibrary,
+    addClipToTimeline,
+    addTextClip,
+    splitClipAtPlayhead,
+    trimClip,
+    moveClip,
+    deleteClip,
+    duplicateClip,
+    updateClipTransform,
+    updateClipAudio,
+    updateClipText,
+    updateClipTransition,
+    separateAudioTrack,
+    toggleTrackMute,
+    toggleTrackLock,
+    setTrackVolume,
+    addTrack,
+    deleteTrack,
+    updateProjectSettings,
+    undo,
+    redo,
+    initializeDefaultProject,
+    initializeBlankProject,
+    saveCurrentProjectToStorage,
+    loadProjectFromStorage,
+    loadProjectData,
+    deleteProjectFromStorage,
+    getSavedProjects,
+  } = useTimelineState();
+
+  const [leftTab, setLeftTab] = useState<'media' | 'text'>('media');
+  const [isExportOpen, setIsExportOpen] = useState<boolean>(false);
+  const [isShortcutsOpen, setIsShortcutsOpen] = useState<boolean>(false);
+  const [isProjectManagerOpen, setIsProjectManagerOpen] = useState<boolean>(false);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const handleTogglePlay = useCallback(() => {
+    setIsPlaying((prev) => {
+      if (!prev && currentTime >= totalTimelineDuration - 0.05) {
+        setCurrentTime(0);
+      }
+      return !prev;
+    });
+  }, [setIsPlaying, currentTime, totalTimelineDuration, setCurrentTime]);
+
+  // Quick save to Local Storage
+  const handleQuickSave = useCallback(() => {
+    const meta = saveCurrentProjectToStorage();
+    setToastMessage(`Project "${meta.title}" saved to Local Storage`);
+    setTimeout(() => {
+      setToastMessage(null);
+    }, 3000);
+  }, [saveCurrentProjectToStorage]);
+
+  // Wrapper for adding clips with toast feedback and timeline fitting
+  const handleAddClipToTimeline = useCallback(
+    (
+      media: MediaItem,
+      trackId?: string,
+      targetStartTime?: number,
+      options?: AddClipOptions
+    ) => {
+      addClipToTimeline(media, trackId, targetStartTime, options);
+      if (options?.appendToEnd) {
+        setToastMessage(`Added "${media.name}" to end of timeline & fitted view`);
+        setTimeout(() => {
+          setToastMessage(null);
+        }, 3500);
+      }
+    },
+    [addClipToTimeline]
+  );
+
+  // Global Drag & Drop: allow dropping video files anywhere in workspace
+  useEffect(() => {
+    const handleDragOver = (e: DragEvent) => {
+      if (e.dataTransfer?.types?.includes('Files')) {
+        e.preventDefault();
+      }
+    };
+
+    const handleDrop = async (e: DragEvent) => {
+      const target = e.target as HTMLElement;
+      // Skip if dropped directly inside dedicated dropzone or text inputs
+      if (target?.closest('#media-upload-dropzone') || target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA') {
+        return;
+      }
+
+      const files = e.dataTransfer?.files;
+      if (!files || files.length === 0) return;
+
+      const videoFiles: File[] = [];
+      for (let i = 0; i < files.length; i++) {
+        if (files[i].type.startsWith('video/')) {
+          videoFiles.push(files[i]);
+        }
+      }
+
+      if (videoFiles.length > 0) {
+        e.preventDefault();
+        for (let i = 0; i < videoFiles.length; i++) {
+          const file = videoFiles[i];
+          const url = URL.createObjectURL(file);
+          let duration = 5;
+          let width: number | undefined;
+          let height: number | undefined;
+
+          const tempVid = document.createElement('video');
+          tempVid.src = url;
+          await new Promise((resolve) => {
+            tempVid.onloadedmetadata = () => {
+              duration = tempVid.duration || 5;
+              width = tempVid.videoWidth;
+              height = tempVid.videoHeight;
+              resolve(null);
+            };
+            tempVid.onerror = () => resolve(null);
+            setTimeout(() => resolve(null), 3000);
+          });
+
+          let waveformData: number[] | undefined;
+          try {
+            waveformData = await generateWaveformData(file, 100);
+          } catch {
+            // Ignore if audio extraction from video blob is unsupported
+          }
+
+          const newMedia: MediaItem = {
+            id: `media_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`,
+            name: file.name,
+            type: 'video',
+            url,
+            duration,
+            width,
+            height,
+            fileSize: file.size,
+            source: 'upload',
+            waveformData,
+            createdAt: Date.now(),
+          };
+
+          addMediaItem(newMedia, file);
+          handleAddClipToTimeline(newMedia, undefined, undefined, {
+            appendToEnd: true,
+            fitTimeline: i === videoFiles.length - 1,
+          });
+        }
+      }
+    };
+
+    window.addEventListener('dragover', handleDragOver);
+    window.addEventListener('drop', handleDrop);
+    return () => {
+      window.removeEventListener('dragover', handleDragOver);
+      window.removeEventListener('drop', handleDrop);
+    };
+  }, [addMediaItem, handleAddClipToTimeline]);
+
+  // Global Keyboard Shortcuts
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (isExportOpen || isShortcutsOpen || isProjectManagerOpen) {
+        return;
+      }
+      // Ignore shortcut if user is typing in an input or textarea
+      const target = e.target as HTMLElement;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) {
+        return;
+      }
+
+      if (e.code === 'Space') {
+        e.preventDefault();
+        handleTogglePlay();
+      } else if ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'S')) {
+        e.preventDefault();
+        handleQuickSave();
+      } else if ((e.ctrlKey || e.metaKey) && (e.key === 'o' || e.key === 'O')) {
+        e.preventDefault();
+        setIsProjectManagerOpen(true);
+      } else if (e.key === 's' || e.key === 'S') {
+        if (!e.ctrlKey && !e.metaKey) {
+          e.preventDefault();
+          splitClipAtPlayhead();
+        }
+      } else if (e.key === 'Delete' || e.key === 'Backspace') {
+        e.preventDefault();
+        deleteClip();
+      } else if ((e.ctrlKey || e.metaKey) && (e.key === 'd' || e.key === 'D')) {
+        e.preventDefault();
+        duplicateClip();
+      } else if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')) {
+        e.preventDefault();
+        if (e.shiftKey) {
+          redo();
+        } else {
+          undo();
+        }
+      } else if ((e.ctrlKey || e.metaKey) && (e.key === 'y' || e.key === 'Y')) {
+        e.preventDefault();
+        redo();
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        const frame = 1 / (settings.fps || 30);
+        setCurrentTime(Math.max(0, currentTime - frame));
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        const frame = 1 / (settings.fps || 30);
+        setCurrentTime(Math.min(totalTimelineDuration, currentTime + frame));
+      } else if (e.key === 'Home') {
+        e.preventDefault();
+        setCurrentTime(0);
+      } else if (e.key === 'End') {
+        e.preventDefault();
+        setCurrentTime(totalTimelineDuration);
+      } else if (e.key === 'j' || e.key === 'J') {
+        e.preventDefault();
+        setCurrentTime(Math.max(0, currentTime - 0.5));
+      } else if (e.key === 'k' || e.key === 'K') {
+        e.preventDefault();
+        setIsPlaying(false);
+      } else if (e.key === 'l' || e.key === 'L') {
+        e.preventDefault();
+        setCurrentTime(Math.min(totalTimelineDuration, currentTime + 0.5));
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [
+    isPlaying,
+    currentTime,
+    totalTimelineDuration,
+    settings.fps,
+    setIsPlaying,
+    setCurrentTime,
+    splitClipAtPlayhead,
+    deleteClip,
+    duplicateClip,
+    undo,
+    redo,
+    handleTogglePlay,
+    handleQuickSave,
+    isExportOpen,
+    isShortcutsOpen,
+    isProjectManagerOpen,
+  ]);
+
+  return (
+    <div id="video-editor-root" className="flex flex-col h-screen w-screen bg-[#121212] text-gray-200 overflow-hidden select-none font-sans">
+      {/* 1. Header Bar */}
+      <Header
+        settings={settings}
+        onUpdateSettings={updateProjectSettings}
+        onUndo={undo}
+        onRedo={redo}
+        onOpenExport={() => {
+          setIsPlaying(false);
+          setIsExportOpen(true);
+        }}
+        onOpenShortcuts={() => setIsShortcutsOpen(true)}
+        onResetDemo={initializeDefaultProject}
+        onLoadBlankProject={() => initializeBlankProject(false)}
+        onOpenProjectManager={() => setIsProjectManagerOpen(true)}
+        onQuickSave={handleQuickSave}
+        isLoadingSamples={isLoadingSamples}
+      />
+
+      {/* 2. Middle Main Workspace (Left Sidebar + Center Canvas Player + Right Inspector) */}
+      <div className="flex-1 flex min-h-0 overflow-hidden relative">
+        {/* Left Vertical Icon Bar */}
+        <div className="w-12 bg-[#181818] border-r border-[#2a2a2a] flex flex-col items-center py-3 gap-2 shrink-0 z-20">
+          <button
+            onClick={() => setLeftTab('media')}
+            className={`p-2.5 rounded-lg transition-colors ${
+              leftTab === 'media'
+                ? 'bg-blue-600/20 text-blue-400 border border-blue-500/40 shadow-sm'
+                : 'text-gray-400 hover:text-gray-200 hover:bg-[#252525]'
+            }`}
+            title="Media Assets Library"
+          >
+            <Film className="w-4 h-4" />
+          </button>
+
+          <button
+            onClick={() => setLeftTab('text')}
+            className={`p-2.5 rounded-lg transition-colors ${
+              leftTab === 'text'
+                ? 'bg-amber-600/20 text-amber-300 border border-amber-500/40 shadow-sm'
+                : 'text-gray-400 hover:text-gray-200 hover:bg-[#252525]'
+            }`}
+            title="Text & Titles Generator"
+          >
+            <Type className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Left Expanded Panel (Media Library or Text Templates) */}
+        <div className="w-72 shrink-0 h-full overflow-hidden border-r border-[#2a2a2a] bg-[#181818]">
+          {leftTab === 'media' ? (
+            <MediaLibrary
+              mediaList={mediaLibrary}
+              onAddMedia={addMediaItem}
+              onAddClipToTimeline={handleAddClipToTimeline}
+              onRemoveMedia={removeMediaItem}
+              onClearLibrary={clearMediaLibrary}
+            />
+          ) : (
+            <TextTemplates onAddTextClip={addTextClip} />
+          )}
+        </div>
+
+        {/* Center: Canvas Compositor Stage & Player Controls */}
+        <div className="flex-1 flex flex-col min-w-0 h-full bg-[#121212]">
+          <VideoPlayer
+            settings={settings}
+            tracks={tracks}
+            clips={clips}
+            mediaMap={mediaMap}
+            currentTime={currentTime}
+            isPlaying={isPlaying}
+            selectedClipId={selectedClipId}
+            totalDuration={totalTimelineDuration}
+            onTimeUpdate={setCurrentTime}
+            onTogglePlay={handleTogglePlay}
+            onPause={() => setIsPlaying(false)}
+            onUpdateClipTransform={(clipId, partial) => updateClipTransform(clipId, partial)}
+          />
+        </div>
+
+        {/* Right Inspector / Clip Properties & Project Settings */}
+        <Inspector
+          selectedClip={selectedClip}
+          settings={settings}
+          tracks={tracks}
+          onUpdateTransform={updateClipTransform}
+          onUpdateAudio={updateClipAudio}
+          onUpdateText={updateClipText}
+          onUpdateTransition={updateClipTransition}
+          onUpdateSettings={updateProjectSettings}
+          onSeparateAudio={separateAudioTrack}
+          onMoveClip={moveClip}
+        />
+      </div>
+
+      {/* 3. Bottom Multi-Track Timeline */}
+      <Timeline
+        tracks={tracks}
+        clips={clips}
+        mediaMap={mediaMap}
+        currentTime={currentTime}
+        selectedClipId={selectedClipId}
+        zoom={zoom}
+        isSnapping={isSnapping}
+        totalDuration={totalTimelineDuration}
+        onTimeUpdate={setCurrentTime}
+        onSelectClip={setSelectedClipId}
+        onSplitClip={splitClipAtPlayhead}
+        onDeleteClip={deleteClip}
+        onDuplicateClip={duplicateClip}
+        onTrimClip={trimClip}
+        onMoveClip={moveClip}
+        onToggleTrackMute={toggleTrackMute}
+        onToggleTrackLock={toggleTrackLock}
+        onSetTrackVolume={setTrackVolume}
+        onSetZoom={setZoom}
+        onSetSnapping={setIsSnapping}
+        onSeparateAudio={separateAudioTrack}
+        onAddTrack={addTrack}
+        onDeleteTrack={deleteTrack}
+        isPlaying={isPlaying}
+        onPausePlayback={() => setIsPlaying(false)}
+        onZoomToFit={fitTimeline}
+      />
+
+      {/* Export Modal */}
+      <ExportModal
+        isOpen={isExportOpen}
+        onClose={() => setIsExportOpen(false)}
+        settings={settings}
+        tracks={tracks}
+        clips={clips}
+        mediaMap={mediaMap}
+        onUpdateSettings={updateProjectSettings}
+      />
+
+      {/* Shortcuts Help Modal */}
+      <ShortcutsModal
+        isOpen={isShortcutsOpen}
+        onClose={() => setIsShortcutsOpen(false)}
+      />
+
+      {/* Project Manager Modal (Save & Load Projects from Local Storage) */}
+      <ProjectManagerModal
+        isOpen={isProjectManagerOpen}
+        onClose={() => setIsProjectManagerOpen(false)}
+        settings={settings}
+        tracks={tracks}
+        clips={clips}
+        mediaLibrary={mediaLibrary}
+        onSaveCurrentProject={saveCurrentProjectToStorage}
+        onLoadProject={loadProjectFromStorage}
+        onLoadProjectData={loadProjectData}
+        onDeleteProject={deleteProjectFromStorage}
+        getSavedProjects={getSavedProjects}
+      />
+
+      {/* Quick Save Floating Toast Notification */}
+      {toastMessage && (
+        <div
+          id="toast-notification"
+          className="fixed bottom-6 right-6 z-50 flex items-center gap-2.5 bg-[#1e293b] border border-[#3b82f6]/40 text-blue-200 px-4 py-2.5 rounded-lg shadow-2xl animate-in fade-in slide-in-from-bottom-3 duration-200 text-xs font-medium"
+        >
+          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+          <span>{toastMessage}</span>
+        </div>
+      )}
+    </div>
+  );
+}

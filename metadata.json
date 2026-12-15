@@ -1,0 +1,6 @@
+{
+  "name": "Video Editor Studio",
+  "description": "Multi-track browser video editor with real-time canvas compositor, Web Audio mixing, edge trimming, clip splitting, transitions, text overlays, and MediaRecorder client-side video export.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
