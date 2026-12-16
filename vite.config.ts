@@ -5,7 +5,7 @@ import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
   return {
-    base: '/splatviewer/',
+    base: '/videoeditor/',
     plugins: [react(), tailwindcss()],
     resolve: {
       alias: {
