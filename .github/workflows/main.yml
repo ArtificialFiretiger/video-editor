@@ -33,6 +33,6 @@ jobs:
           FTP_USER: ${{ secrets.FTP_USERNAME }}
           FTP_PASS: ${{ secrets.FTP_PASSWORD }}
           FTP_PORT: 21
-          FTP_REMOTE_DIR: /public_html/3dglade/
+          FTP_REMOTE_DIR: /public_html/videoeditor/
           FTP_LOCAL_DIR: ./dist
         run: node ftp-upload.cjs
