@@ -296,13 +296,40 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 </div>
               </div>
 
-              <button
-                onClick={handleStartExport}
-                className="w-full mt-2 py-3 bg-blue-600 hover:bg-blue-500 text-white font-semibold text-xs rounded-lg shadow-lg shadow-blue-950/50 transition-all flex items-center justify-center gap-2 cursor-pointer"
-              >
-                <Sparkles className="w-4 h-4 text-blue-200" />
-                <span>Start Client-Side Render</span>
-              </button>
+              <div className="flex flex-col sm:flex-row gap-2 mt-2">
+                <button
+                  onClick={handleStartExport}
+                  className="flex-1 py-3 bg-blue-600 hover:bg-blue-500 text-white font-semibold text-xs rounded-lg shadow-lg shadow-blue-950/50 transition-all flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <Sparkles className="w-4 h-4 text-blue-200" />
+                  <span>Start Client-Side Render</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    import('../../services/edlJson').then(({ downloadProjectEdlJson }) => {
+                      downloadProjectEdlJson({
+                        settings: {
+                          ...settings,
+                          presetId: currentPreset.id,
+                          width: currentPreset.width,
+                          height: currentPreset.height,
+                          fps: exportSettings.fps,
+                          duration: totalDuration,
+                        },
+                        tracks,
+                        clips,
+                        mediaLibrary: Array.from(mediaMap.values()),
+                      });
+                    });
+                  }}
+                  className="py-3 px-4 bg-[#222222] hover:bg-[#2a2a2a] text-gray-200 font-semibold text-xs rounded-lg border border-[#333333] transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+                  title="Download edit decisions and source URLs as JSON (no media)"
+                >
+                  <Download className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>Export JSON</span>
+                </button>
+              </div>
             </div>
           )}
 

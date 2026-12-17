@@ -150,3 +150,74 @@ export interface AddClipOptions {
   appendToEnd?: boolean;
   fitTimeline?: boolean;
 }
+
+export interface EdlSourceItem {
+  id: string;
+  name: string;
+  type: MediaType;
+  sourceUrl: string | null;
+  duration: number;
+  width?: number;
+  height?: number;
+  proceduralType?: string;
+}
+
+export interface EdlDecision {
+  id: string;
+  trackId: string;
+  sourceId?: string;
+  name: string;
+  type: MediaType;
+  timelineStart: number;
+  duration: number;
+  sourceStart: number;
+  sourceDuration: number;
+  transform: ClipTransform;
+  audio: ClipAudio;
+  linkedClipId?: string;
+  isSeparatedAudio?: boolean;
+  transitionIn?: {
+    type: TransitionType;
+    duration: number;
+  };
+  transitionOut?: {
+    type: TransitionType;
+    duration: number;
+  };
+  textConfig?: ClipTextConfig;
+}
+
+export interface ProjectEdlJson {
+  format: 'video-studio-edl';
+  version: '1.0';
+  exportedAt: string;
+  project: {
+    id: string;
+    title: string;
+    width: number;
+    height: number;
+    fps: number;
+    backgroundColor: string;
+    duration: number;
+    presetId: string;
+  };
+  tracks: TimelineTrack[];
+  sources: EdlSourceItem[];
+  editDecisions: EdlDecision[];
+}
+
+export interface ServerProjectMeta {
+  id: string;
+  title: string;
+  filename: string;
+  uploadedAt: number;
+  duration: number;
+  width: number;
+  height: number;
+  fps: number;
+  clipCount: number;
+  sourceCount: number;
+  sourceUrls: string[];
+  textOverlayCount: number;
+}
+

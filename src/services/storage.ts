@@ -1,4 +1,5 @@
-import { ProjectData, MediaItem, ProjectSettings } from '../types';
+import { ProjectData, MediaItem } from '../types';
+import { downloadProjectEdlJson, parseEdlJsonToProjectData } from './edlJson';
 
 const DB_NAME = 'VideoEditorStudio_DB';
 const DB_VERSION = 1;
@@ -262,32 +263,18 @@ export function deleteSavedProject(id: string): void {
 }
 
 /**
- * Exports a project as a downloadable JSON file
+ * Exports a project as a downloadable JSON file (edit decisions + source URLs only, no embedded media)
  */
 export function exportProjectAsJSON(project: ProjectData): void {
-  const jsonStr = JSON.stringify(project, null, 2);
-  const blob = new Blob([jsonStr], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  const safeName = (project.settings.title || 'project')
-    .toLowerCase()
-    .replace(/[^a-z0-9_-]/g, '_');
-  a.download = `${safeName}.veproj`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  downloadProjectEdlJson(project);
 }
 
 /**
- * Imports a project from a JSON string
+ * Imports a project from a JSON string (supports EDL JSON and legacy project JSON)
  */
 export function importProjectFromJSON(jsonStr: string): ProjectData {
-  const parsed = JSON.parse(jsonStr);
-  if (!parsed || !parsed.settings || !Array.isArray(parsed.tracks) || !Array.isArray(parsed.clips)) {
-    throw new Error('Invalid project file format.');
-  }
-  return parsed as ProjectData;
+  const { projectData } = parseEdlJsonToProjectData(jsonStr);
+  return projectData;
 }
+
 

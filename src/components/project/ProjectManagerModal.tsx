@@ -432,10 +432,10 @@ export const ProjectManagerModal: React.FC<ProjectManagerModalProps> = ({
               <button
                 onClick={handleExportJSON}
                 className="w-full sm:w-auto bg-[#222222] hover:bg-[#2a2a2a] text-gray-200 font-medium text-xs py-2.5 px-3.5 rounded-lg border border-[#333333] transition-colors flex items-center justify-center gap-1.5"
-                title="Download backup file to your computer"
+                title="Download edit decisions & source URLs as JSON (no embedded media)"
               >
                 <Download className="w-3.5 h-3.5 text-emerald-400" />
-                <span>Export .veproj</span>
+                <span>Export JSON</span>
               </button>
             </div>
           </div>

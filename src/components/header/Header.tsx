@@ -14,6 +14,11 @@ import {
   FilePlus,
   Save,
   FolderOpen,
+  FileCode2,
+  Home,
+  PlayCircle,
+  LayoutGrid,
+  Loader2,
 } from 'lucide-react';
 import { ProjectSettings } from '../../types';
 import { RESOLUTION_PRESETS } from '../../constants/presets';
@@ -24,11 +29,15 @@ interface HeaderProps {
   onUndo: () => void;
   onRedo: () => void;
   onOpenExport: () => void;
+  onExportJson: () => void;
+  onSaveToGallery: () => void;
+  isSavingToGallery?: boolean;
   onOpenShortcuts: () => void;
   onResetDemo: () => void;
   onLoadBlankProject: () => void;
   onOpenProjectManager: (tab?: 'save' | 'load') => void;
   onQuickSave: () => void;
+  onNavigate?: (path: string) => void;
   isLoadingSamples: boolean;
 }
 
@@ -38,11 +47,15 @@ export const Header: React.FC<HeaderProps> = ({
   onUndo,
   onRedo,
   onOpenExport,
+  onExportJson,
+  onSaveToGallery,
+  isSavingToGallery = false,
   onOpenShortcuts,
   onResetDemo,
   onLoadBlankProject,
   onOpenProjectManager,
   onQuickSave,
+  onNavigate,
   isLoadingSamples,
 }) => {
   const currentPreset = RESOLUTION_PRESETS.find((p) => p.id === settings.presetId) || RESOLUTION_PRESETS[0];
@@ -63,21 +76,50 @@ export const Header: React.FC<HeaderProps> = ({
   return (
     <header
       id="app-header"
-      className="h-14 bg-[#181818] border-b border-[#2a2a2a] px-4 flex items-center justify-between select-none z-30 shrink-0"
+      className="h-14 bg-[#181818] border-b border-[#2a2a2a] px-3 flex items-center justify-between gap-2 select-none z-30 shrink-0 overflow-x-auto"
     >
-      {/* Brand & Project Title */}
-      <div className="flex items-center gap-3">
-        <div className="flex items-center gap-2 bg-blue-600 text-white px-2.5 py-1.5 rounded-md shadow-sm font-semibold text-sm">
-          <Film className="w-4 h-4 text-blue-100" />
+      {/* Brand, Navigation & Project Title */}
+      <div className="flex items-center gap-2 shrink-0">
+        <button
+          type="button"
+          onClick={() => onNavigate?.('/')}
+          className="flex items-center gap-1.5 bg-blue-600 hover:bg-blue-500 text-white px-2.5 py-1.5 rounded-md shadow-sm font-semibold text-xs whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+          title="Back to Home Landing Page"
+        >
+          <Home className="w-3.5 h-3.5 text-blue-100" />
           <span>Studio</span>
-        </div>
+        </button>
+
+        {onNavigate && (
+          <div className="hidden xl:flex items-center bg-[#222222] border border-[#2a2a2a] rounded-md p-0.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => onNavigate('/player')}
+              className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-gray-300 hover:text-white hover:bg-[#2e2e2e] rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              title="Open JSON Video Player"
+            >
+              <PlayCircle className="w-3.5 h-3.5 text-blue-400" />
+              <span>Player</span>
+            </button>
+            <div className="w-[1px] h-3.5 bg-[#333333] mx-0.5" />
+            <button
+              type="button"
+              onClick={() => onNavigate('/gallery')}
+              className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-gray-300 hover:text-white hover:bg-[#2e2e2e] rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              title="Open Server Gallery"
+            >
+              <LayoutGrid className="w-3.5 h-3.5 text-emerald-400" />
+              <span>Gallery</span>
+            </button>
+          </div>
+        )}
 
         <input
           id="project-title-input"
           type="text"
           value={settings.title}
           onChange={(e) => onUpdateSettings({ title: e.target.value })}
-          className="bg-transparent hover:bg-[#222222] focus:bg-[#222222] px-2.5 py-1 rounded-md text-sm font-medium text-gray-200 focus:text-white outline-none border border-transparent focus:border-[#333333] transition-colors w-48 truncate"
+          className="bg-transparent hover:bg-[#222222] focus:bg-[#222222] px-2 py-1 rounded-md text-sm font-medium text-gray-200 focus:text-white outline-none border border-transparent focus:border-[#333333] transition-colors w-40 truncate"
           title="Click to rename project"
         />
       </div>
@@ -176,22 +218,47 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
       </div>
 
-      {/* Right Actions: Shortcuts & Export */}
-      <div className="flex items-center gap-2.5">
+      {/* Right Actions: Shortcuts, Export JSON & Export Video */}
+      <div className="flex items-center gap-2 shrink-0">
         <button
           id="btn-shortcuts"
           onClick={onOpenShortcuts}
-          className="flex items-center gap-1.5 text-xs text-gray-300 hover:text-white hover:bg-[#282828] px-2.5 py-1.5 rounded-md border border-[#2a2a2a] transition-colors"
+          className="flex items-center gap-1.5 text-xs text-gray-300 hover:text-white hover:bg-[#282828] px-2.5 py-1.5 rounded-md border border-[#2a2a2a] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           title="Keyboard Shortcuts"
         >
           <Keyboard className="w-3.5 h-3.5" />
-          <span className="hidden sm:inline">Shortcuts</span>
+          <span className="hidden 2xl:inline">Shortcuts</span>
+        </button>
+
+        <button
+          id="btn-save-to-gallery"
+          onClick={onSaveToGallery}
+          disabled={isSavingToGallery}
+          className="flex items-center gap-1.5 bg-[#222222] hover:bg-[#2b2b2b] disabled:opacity-60 text-gray-100 hover:text-white text-xs font-semibold px-3 py-1.5 rounded-md border border-[#363636] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          title="Save project JSON directly to the Server Gallery"
+        >
+          {isSavingToGallery ? (
+            <Loader2 className="w-3.5 h-3.5 text-emerald-400 animate-spin" />
+          ) : (
+            <LayoutGrid className="w-3.5 h-3.5 text-emerald-400" />
+          )}
+          <span>{isSavingToGallery ? 'Saving...' : 'Save to Gallery'}</span>
+        </button>
+
+        <button
+          id="btn-export-json"
+          onClick={onExportJson}
+          className="flex items-center gap-1.5 bg-[#222222] hover:bg-[#2b2b2b] text-gray-100 hover:text-white text-xs font-semibold px-3 py-1.5 rounded-md border border-[#363636] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          title="Export project edit decisions & source URLs as a JSON file (no embedded media)"
+        >
+          <FileCode2 className="w-3.5 h-3.5 text-blue-400" />
+          <span>Export JSON</span>
         </button>
 
         <button
           id="btn-export-video"
           onClick={onOpenExport}
-          className="flex items-center gap-2 bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold px-3.5 py-1.5 rounded-md shadow-md shadow-blue-950/40 hover:shadow-blue-900/50 transition-all active:scale-95"
+          className="flex items-center gap-1.5 bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold px-3.5 py-1.5 rounded-md shadow-md shadow-blue-950/40 hover:shadow-blue-900/50 transition-all active:scale-95 whitespace-nowrap shrink-0 cursor-pointer"
         >
           <Download className="w-3.5 h-3.5" />
           <span>Export Video</span>
