@@ -13,20 +13,23 @@ import {
   X,
 } from 'lucide-react';
 import { SiteHeader } from '../layout/SiteHeader';
-import { ServerProjectMeta } from '../../types';
+import { ProjectData, ServerProjectMeta } from '../../types';
 import {
   apiListServerProjects,
+  apiGetServerProject,
   apiUploadProjectJson,
   apiRenameServerProject,
   apiDeleteServerProject,
+  parseEdlJsonToProjectData,
 } from '../../services/edlJson';
 import { formatDuration } from '../../utils/timeFormat';
 
 interface GalleryPageProps {
   onNavigate: (path: string) => void;
+  onOpenInEditor: (projectData: ProjectData) => void;
 }
 
-export const GalleryPage: React.FC<GalleryPageProps> = ({ onNavigate }) => {
+export const GalleryPage: React.FC<GalleryPageProps> = ({ onNavigate, onOpenInEditor }) => {
   const [projects, setProjects] = useState<ServerProjectMeta[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isUploading, setIsUploading] = useState<boolean>(false);
@@ -35,6 +38,7 @@ export const GalleryPage: React.FC<GalleryPageProps> = ({ onNavigate }) => {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState<string>('');
   const [savingId, setSavingId] = useState<string | null>(null);
+  const [openingEditorId, setOpeningEditorId] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -123,6 +127,23 @@ export const GalleryPage: React.FC<GalleryPageProps> = ({ onNavigate }) => {
       setErrorMsg(err instanceof Error ? err.message : 'Failed to rename project.');
     } finally {
       setSavingId(null);
+    }
+  };
+
+  const handleEditInEditor = async (id: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setOpeningEditorId(id);
+    setErrorMsg(null);
+    try {
+      const { meta, edl } = await apiGetServerProject(id);
+      const parsed = parseEdlJsonToProjectData(edl);
+      parsed.projectData.settings.id = meta.id;
+      parsed.projectData.settings.title = meta.title || parsed.projectData.settings.title;
+      onOpenInEditor(parsed.projectData);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to open project in Video Editor.');
+    } finally {
+      setOpeningEditorId(null);
     }
   };
 
@@ -362,16 +383,30 @@ export const GalleryPage: React.FC<GalleryPageProps> = ({ onNavigate }) => {
                           e.stopPropagation();
                           onNavigate(`/player/${proj.id}?autoplay=1`);
                         }}
-                        className="flex-1 py-2 px-3 bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold rounded-lg transition-colors inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+                        className="py-2 px-3 bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold rounded-lg transition-colors inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
                       >
                         <Play className="w-3.5 h-3.5" />
-                        <span>Play Project</span>
+                        <span>Play</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={openingEditorId === proj.id}
+                        onClick={(e) => void handleEditInEditor(proj.id, e)}
+                        className="flex-1 py-2 px-3 bg-[#1a1a20] hover:bg-[#24242d] disabled:opacity-60 text-zinc-100 text-xs font-semibold rounded-lg border border-zinc-800 hover:border-zinc-700 transition-colors inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        {openingEditorId === proj.id ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-400" />
+                        ) : (
+                          <Film className="w-3.5 h-3.5 text-blue-400" />
+                        )}
+                        <span>{openingEditorId === proj.id ? 'Opening...' : 'Edit in Video Editor'}</span>
                       </button>
 
                       <button
                         type="button"
                         onClick={(e) => handleDelete(proj.id, e)}
-                        className={`py-2 px-2.5 rounded-lg text-xs transition-colors inline-flex items-center gap-1 cursor-pointer ${
+                        className={`py-2 px-2.5 rounded-lg text-xs transition-colors inline-flex items-center gap-1 shrink-0 cursor-pointer ${
                           isConfirming
                             ? 'bg-red-600 hover:bg-red-500 text-white font-semibold'
                             : 'text-zinc-400 hover:text-red-400 hover:bg-zinc-900 border border-zinc-800'

@@ -9,12 +9,18 @@ import { Inspector } from '../inspector/Inspector';
 import { ExportModal } from '../export/ExportModal';
 import { ShortcutsModal } from '../modals/ShortcutsModal';
 import { ProjectManagerModal } from '../project/ProjectManagerModal';
-import { Film, Type, CheckCircle2 } from 'lucide-react';
-import { MediaItem, AddClipOptions, ProjectData } from '../../types';
+import { Film, Type, CheckCircle2, LayoutGrid, CopyPlus, RefreshCw, X } from 'lucide-react';
+import { MediaItem, AddClipOptions, ProjectData, ServerProjectMeta } from '../../types';
 import { generateWaveformData } from '../../services/waveform';
-import { downloadProjectEdlJson, apiSaveProjectToGallery } from '../../services/edlJson';
+import {
+  downloadProjectEdlJson,
+  apiListServerProjects,
+  apiSaveProjectToGallery,
+  apiOverwriteProjectInGallery,
+} from '../../services/edlJson';
 import { audioEngine } from '../../engine/AudioEngine';
 import { mediaPool } from '../../engine/mediaPool';
+import { formatDuration } from '../../utils/timeFormat';
 
 interface EditorWorkspaceProps {
   onNavigate: (path: string) => void;
@@ -79,13 +85,14 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
     loadProjectData,
     deleteProjectFromStorage,
     getSavedProjects,
-  } = useTimelineState();
+  } = useTimelineState(Boolean(pendingProjectToLoad));
 
   const [leftTab, setLeftTab] = useState<'media' | 'text'>('media');
   const [isExportOpen, setIsExportOpen] = useState<boolean>(false);
   const [isShortcutsOpen, setIsShortcutsOpen] = useState<boolean>(false);
   const [isProjectManagerOpen, setIsProjectManagerOpen] = useState<boolean>(false);
   const [isSavingToGallery, setIsSavingToGallery] = useState<boolean>(false);
+  const [gallerySaveConflict, setGallerySaveConflict] = useState<ServerProjectMeta | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [toastGalleryId, setToastGalleryId] = useState<string | null>(null);
 
@@ -144,9 +151,9 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
     }, 4000);
   }, [settings, tracks, clips, mediaLibrary]);
 
-  // Save Project JSON directly to Server Gallery
-  const handleSaveToGallery = useCallback(async () => {
+  const executeSaveAsNewToGallery = useCallback(async () => {
     setIsSavingToGallery(true);
+    setGallerySaveConflict(null);
     setToastGalleryId(null);
     try {
       const { meta } = await apiSaveProjectToGallery({
@@ -155,8 +162,9 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
         clips,
         mediaLibrary,
       });
+      updateProjectSettings({ id: meta.id, title: meta.title });
       setToastGalleryId(meta.id);
-      setToastMessage(`Saved "${meta.title}" JSON to Server Gallery`);
+      setToastMessage(`Saved "${meta.title}" to Gallery`);
       setTimeout(() => {
         setToastMessage(null);
         setToastGalleryId(null);
@@ -170,7 +178,64 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
     } finally {
       setIsSavingToGallery(false);
     }
-  }, [settings, tracks, clips, mediaLibrary]);
+  }, [settings, tracks, clips, mediaLibrary, updateProjectSettings]);
+
+  const executeOverwriteGalleryProject = useCallback(
+    async (targetId: string) => {
+      setIsSavingToGallery(true);
+      setGallerySaveConflict(null);
+      setToastGalleryId(null);
+      try {
+        const { meta } = await apiOverwriteProjectInGallery(targetId, {
+          settings: { ...settings, id: targetId },
+          tracks,
+          clips,
+          mediaLibrary,
+        });
+        updateProjectSettings({ id: meta.id, title: meta.title });
+        setToastGalleryId(meta.id);
+        setToastMessage(`Overwrote "${meta.title}" in Gallery`);
+        setTimeout(() => {
+          setToastMessage(null);
+          setToastGalleryId(null);
+        }, 5000);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Failed to overwrite project in Gallery';
+        setToastMessage(msg);
+        setTimeout(() => {
+          setToastMessage(null);
+        }, 4000);
+      } finally {
+        setIsSavingToGallery(false);
+      }
+    },
+    [settings, tracks, clips, mediaLibrary, updateProjectSettings]
+  );
+
+  // Save Project JSON directly to Gallery — prompt Overwrite vs Save as New if it already exists
+  const handleSaveToGallery = useCallback(async () => {
+    setIsSavingToGallery(true);
+    setToastGalleryId(null);
+    try {
+      const existingProjects = await apiListServerProjects();
+      const normalizedTitle = (settings.title || '').trim().toLowerCase();
+      const matched =
+        existingProjects.find((p) => p.id === settings.id) ||
+        (normalizedTitle
+          ? existingProjects.find((p) => p.title.trim().toLowerCase() === normalizedTitle)
+          : undefined);
+
+      if (matched) {
+        setGallerySaveConflict(matched);
+        setIsSavingToGallery(false);
+        return;
+      }
+
+      await executeSaveAsNewToGallery();
+    } catch {
+      await executeSaveAsNewToGallery();
+    }
+  }, [settings.id, settings.title, executeSaveAsNewToGallery]);
 
   // Wrapper for adding clips with toast feedback and timeline fitting
   const handleAddClipToTimeline = useCallback(
@@ -278,7 +343,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
   // Global Keyboard Shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (isExportOpen || isShortcutsOpen || isProjectManagerOpen) {
+      if (isExportOpen || isShortcutsOpen || isProjectManagerOpen || Boolean(gallerySaveConflict)) {
         return;
       }
       const target = e.target as HTMLElement;
@@ -361,6 +426,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
     isExportOpen,
     isShortcutsOpen,
     isProjectManagerOpen,
+    gallerySaveConflict,
   ]);
 
   return (
@@ -523,6 +589,75 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
         onDeleteProject={deleteProjectFromStorage}
         getSavedProjects={getSavedProjects}
       />
+
+      {gallerySaveConflict && (
+        <div
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setGallerySaveConflict(null)}
+        >
+          <div
+            className="w-full max-w-md bg-[#16161b] border border-zinc-800 rounded-xl shadow-2xl p-6 flex flex-col gap-5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shrink-0">
+                  <LayoutGrid className="w-5 h-5" />
+                </div>
+                <div>
+                  <h2 className="font-['Outfit'] text-base font-semibold text-white">
+                    Project Already Exists in Gallery
+                  </h2>
+                  <p className="text-xs text-zinc-400 mt-0.5">
+                    {gallerySaveConflict.title} · {formatDuration(gallerySaveConflict.duration)} ·{' '}
+                    {gallerySaveConflict.clipCount} clips
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setGallerySaveConflict(null)}
+                className="p-1 text-zinc-400 hover:text-white rounded-md hover:bg-zinc-800 transition-colors cursor-pointer"
+                aria-label="Close"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-sm text-zinc-300 leading-relaxed">
+              A project matching <span className="font-semibold text-white">“{gallerySaveConflict.title}”</span> is already saved in your Gallery. Would you like to overwrite that entry or save this version as a new Gallery project?
+            </p>
+
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => setGallerySaveConflict(null)}
+                className="px-4 py-2 text-xs font-medium text-zinc-300 hover:text-white bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                id="btn-save-gallery-new"
+                onClick={() => void executeSaveAsNewToGallery()}
+                className="px-4 py-2 text-xs font-semibold text-zinc-100 bg-[#22222a] hover:bg-[#2c2c36] border border-zinc-700 rounded-lg transition-colors inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+              >
+                <CopyPlus className="w-3.5 h-3.5 text-blue-400" />
+                <span>Save as New</span>
+              </button>
+              <button
+                type="button"
+                id="btn-save-gallery-overwrite"
+                onClick={() => void executeOverwriteGalleryProject(gallerySaveConflict.id)}
+                className="px-4 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-500 rounded-lg transition-colors inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Overwrite Existing</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {toastMessage && (
         <div

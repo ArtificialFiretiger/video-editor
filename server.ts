@@ -257,6 +257,159 @@ projectsRouter.post('/', async (req, res) => {
   }
 });
 
+// Overwrite an existing project EDL JSON file on the server
+projectsRouter.put('/:id', async (req, res) => {
+  try {
+    const filePath = resolveSafeProjectFile(req.params.id);
+    if (!filePath) {
+      res.status(400).json({ error: 'Invalid project ID.' });
+      return;
+    }
+
+    if (!fs.existsSync(filePath)) {
+      res.status(404).json({ error: 'Project JSON not found on server.' });
+      return;
+    }
+
+    const body = req.body as Record<string, unknown> | undefined;
+    if (!body || typeof body !== 'object') {
+      res.status(400).json({ error: 'Invalid JSON request payload.' });
+      return;
+    }
+
+    const rawEdl = (
+      body.edl && typeof body.edl === 'object' ? body.edl : body
+    ) as Record<string, unknown>;
+
+    const rawProject = (rawEdl.project || rawEdl.settings) as Record<string, unknown> | undefined;
+    const rawTracks = rawEdl.tracks;
+    const rawDecisions = rawEdl.editDecisions || rawEdl.clips;
+    const rawSources = rawEdl.sources || rawEdl.mediaLibrary || [];
+
+    if (
+      !rawProject ||
+      typeof rawProject !== 'object' ||
+      !Array.isArray(rawTracks) ||
+      !Array.isArray(rawDecisions) ||
+      !Array.isArray(rawSources)
+    ) {
+      res.status(400).json({
+        error: 'Project JSON must contain project settings, tracks, sources, and editDecisions.',
+      });
+      return;
+    }
+
+    if (containsEmbeddedMedia(rawSources)) {
+      res.status(400).json({
+        error: 'Embedded media files are not permitted in project JSON files. Use source URLs only.',
+      });
+      return;
+    }
+
+    const id = req.params.id;
+    const title =
+      typeof rawProject.title === 'string' && rawProject.title.trim()
+        ? rawProject.title.trim().slice(0, 120)
+        : 'Untitled Project';
+
+    const sanitizedSources = rawSources.map((src) => {
+      const s = (src && typeof src === 'object' ? src : {}) as Record<string, unknown>;
+      const sourceUrl = sanitizeSourceUrl(s.sourceUrl ?? s.originalUrl ?? s.url);
+      return {
+        id: typeof s.id === 'string' ? s.id.slice(0, 100) : `src_${crypto.randomBytes(4).toString('hex')}`,
+        name: typeof s.name === 'string' ? s.name.slice(0, 160) : 'Untitled Media',
+        type: typeof s.type === 'string' ? s.type : 'video',
+        sourceUrl,
+        duration: Number.isFinite(Number(s.duration)) ? Math.max(0, Number(s.duration)) : 5,
+        ...(Number.isFinite(Number(s.width)) && Number(s.width) > 0 ? { width: Number(s.width) } : {}),
+        ...(Number.isFinite(Number(s.height)) && Number(s.height) > 0 ? { height: Number(s.height) } : {}),
+        ...(typeof s.proceduralType === 'string' && s.proceduralType
+          ? { proceduralType: s.proceduralType.slice(0, 40) }
+          : {}),
+      };
+    });
+
+    const sanitizedDecisions = rawDecisions.map((d) => {
+      const item = (d && typeof d === 'object' ? d : {}) as Record<string, unknown>;
+      const timelineStart = Number.isFinite(Number(item.timelineStart ?? item.startTime))
+        ? Math.max(0, Number(item.timelineStart ?? item.startTime))
+        : 0;
+      const duration = Number.isFinite(Number(item.duration)) ? Math.max(0.05, Number(item.duration)) : 1;
+      return {
+        ...item,
+        timelineStart,
+        duration,
+      };
+    });
+
+    const lastEnd = sanitizedDecisions.reduce(
+      (max, d) => Math.max(max, d.timelineStart + d.duration),
+      0
+    );
+    const width = Number.isFinite(Number(rawProject.width)) ? Math.max(120, Math.min(7680, Number(rawProject.width))) : 1920;
+    const height = Number.isFinite(Number(rawProject.height)) ? Math.max(120, Math.min(7680, Number(rawProject.height))) : 1080;
+    const fps = Number.isFinite(Number(rawProject.fps)) ? Math.max(1, Math.min(120, Number(rawProject.fps))) : 30;
+    const duration = lastEnd > 0 ? Math.round(lastEnd * 1000) / 1000 : Number(rawProject.duration) || 10;
+
+    const sourceUrls = Array.from(
+      new Set(
+        sanitizedSources
+          .map((s) => s.sourceUrl)
+          .filter((u): u is string => typeof u === 'string' && u.length > 0)
+      )
+    );
+
+    const textOverlayCount = sanitizedDecisions.filter(
+      (d) => (d as Record<string, unknown>).type === 'text'
+    ).length;
+
+    const normalizedEdl = {
+      format: 'video-studio-edl',
+      version: '1.0',
+      exportedAt: new Date().toISOString(),
+      project: {
+        id,
+        title,
+        width,
+        height,
+        fps,
+        backgroundColor:
+          typeof rawProject.backgroundColor === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(rawProject.backgroundColor.trim())
+            ? rawProject.backgroundColor.trim()
+            : '#000000',
+        duration,
+        presetId: typeof rawProject.presetId === 'string' ? rawProject.presetId : '1080p',
+      },
+      tracks: rawTracks,
+      sources: sanitizedSources,
+      editDecisions: sanitizedDecisions,
+    };
+
+    const meta: StoredProjectRecord['meta'] = {
+      id,
+      title,
+      filename: sanitizeFilename(body.filename, title),
+      uploadedAt: Date.now(),
+      duration,
+      width,
+      height,
+      fps,
+      clipCount: sanitizedDecisions.length,
+      sourceCount: sanitizedSources.length,
+      sourceUrls,
+      textOverlayCount,
+    };
+
+    const record: StoredProjectRecord = { meta, edl: normalizedEdl };
+    await fs.promises.writeFile(filePath, JSON.stringify(record, null, 2), 'utf-8');
+
+    res.json(record);
+  } catch (err) {
+    console.error('[server] Error overwriting project JSON:', err);
+    res.status(500).json({ error: 'Failed to overwrite project JSON on server.' });
+  }
+});
+
 // Get a single stored project JSON by ID
 projectsRouter.get('/:id', async (req, res) => {
   try {

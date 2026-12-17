@@ -48,7 +48,7 @@ const INITIAL_PROJECT_SETTINGS: ProjectSettings = {
   lastModified: Date.now(),
 };
 
-export function useTimelineState() {
+export function useTimelineState(skipInitialLoad: boolean = false) {
   const [settings, setSettings] = useState<ProjectSettings>(INITIAL_PROJECT_SETTINGS);
   const [tracks, setTracks] = useState<TimelineTrack[]>(DEFAULT_TRACKS);
   const [clips, setClips] = useState<TimelineClip[]>([]);
@@ -379,10 +379,16 @@ export function useTimelineState() {
   }, [pushHistory, mediaLibrary]);
 
   const isInitializedRef = useRef(false);
+  const skipInitialLoadRef = useRef(skipInitialLoad);
 
   // On initial mount, load saved project or initialize default
   useEffect(() => {
     async function initProject() {
+      if (skipInitialLoadRef.current) {
+        isInitializedRef.current = true;
+        return;
+      }
+
       try {
         const saved = loadActiveProject();
         if (saved && saved.settings && saved.tracks) {
@@ -454,6 +460,7 @@ export function useTimelineState() {
     setTracks(projectData.tracks || DEFAULT_TRACKS);
     setClips(projectData.clips || []);
     setMediaLibrary(restoredMedia);
+    isInitializedRef.current = true;
 
     // Pre-warm audio buffers
     restoredMedia.forEach((m) => {

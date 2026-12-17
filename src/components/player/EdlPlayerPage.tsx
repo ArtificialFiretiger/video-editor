@@ -517,11 +517,24 @@ export const EdlPlayerPage: React.FC<EdlPlayerPageProps> = ({
             {projectData && (
               <button
                 type="button"
-                onClick={() => onOpenInEditor(projectData)}
-                className="px-4 py-2 bg-[#141418] hover:bg-[#1d1d24] text-zinc-200 text-xs font-medium rounded-lg border border-zinc-800 transition-colors inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"
+                id="btn-player-edit-in-editor"
+                onClick={() => {
+                  setIsPlaying(false);
+                  audioEngine.stopAll();
+                  mediaPool.pauseAll();
+                  onOpenInEditor({
+                    ...projectData,
+                    settings: {
+                      ...projectData.settings,
+                      id: serverMeta?.id || projectData.settings.id,
+                      title: serverMeta?.title || projectData.settings.title,
+                    },
+                  });
+                }}
+                className="px-4 py-2 bg-[#141418] hover:bg-[#1d1d24] text-zinc-200 text-xs font-medium rounded-lg border border-zinc-800 transition-colors inline-flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
               >
-                <Film className="w-3.5 h-3.5 text-zinc-400" />
-                <span>Open in Editor</span>
+                <Film className="w-3.5 h-3.5 text-blue-400" />
+                <span>Edit in Video Editor</span>
               </button>
             )}
           </div>

@@ -78,7 +78,7 @@ export default function App() {
   }
 
   if (normalizedPath === '/gallery') {
-    return <GalleryPage onNavigate={navigate} />;
+    return <GalleryPage onNavigate={navigate} onOpenInEditor={handleOpenInEditor} />;
   }
 
   return <LandingPage onNavigate={navigate} />;
