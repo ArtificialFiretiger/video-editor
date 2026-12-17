@@ -4,9 +4,9 @@ import { SiteHeader } from '../layout/SiteHeader';
 import { ServerProjectMeta } from '../../types';
 import { apiListServerProjects } from '../../services/edlJson';
 import { toAppHref } from '../../utils/routing';
-import heroEditingSuiteImg from 'studio.jpg';
-import cardPlayerCinemaImg from 'viewer.jpg';
-import cardGalleryArchiveImg from 'editor.jpg';
+import heroEditingSuiteImg from '../../../studio.jpg';
+import cardPlayerCinemaImg from '../../../viewer.jpg';
+import cardGalleryArchiveImg from '../../../editor.jpg';
 
 interface LandingPageProps {
   onNavigate: (path: string) => void;
