@@ -10,17 +10,13 @@ import {
   Minimize2,
   AlertCircle,
   Loader2,
-  LayoutGrid,
   Film,
-  ExternalLink,
   CheckCircle2,
-  Clock,
 } from 'lucide-react';
 import { SiteHeader } from '../layout/SiteHeader';
 import {
   MediaItem,
   ProjectData,
-  ProjectEdlJson,
   ServerProjectMeta,
 } from '../../types';
 import {
@@ -42,8 +38,6 @@ interface EdlPlayerPageProps {
   onOpenInEditor: (projectData: ProjectData) => void;
 }
 
-type SourcePullStatus = 'loading' | 'ready' | 'error' | 'procedural' | 'missing-url';
-
 export const EdlPlayerPage: React.FC<EdlPlayerPageProps> = ({
   projectId,
   autoPlayOnLoad = false,
@@ -55,10 +49,8 @@ export const EdlPlayerPage: React.FC<EdlPlayerPageProps> = ({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [serverMeta, setServerMeta] = useState<ServerProjectMeta | null>(null);
-  const [edl, setEdl] = useState<ProjectEdlJson | null>(null);
   const [projectData, setProjectData] = useState<ProjectData | null>(null);
   const [mediaMap, setMediaMap] = useState<Map<string, MediaItem>>(new Map());
-  const [sourceStatuses, setSourceStatuses] = useState<Record<string, SourcePullStatus>>({});
   const [missingSourceNames, setMissingSourceNames] = useState<string[]>([]);
   const [recentProjects, setRecentProjects] = useState<ServerProjectMeta[]>([]);
 
@@ -118,26 +110,13 @@ export const EdlPlayerPage: React.FC<EdlPlayerPageProps> = ({
     mediaPool.pauseAll();
 
     const map = new Map<string, MediaItem>();
-    const initialStatuses: Record<string, SourcePullStatus> = {};
 
     data.mediaLibrary.forEach((m) => {
       map.set(m.id, m);
-      if (m.proceduralType) {
-        initialStatuses[m.id] = 'procedural';
-      } else if (!m.url) {
-        initialStatuses[m.id] = 'missing-url';
-      } else {
-        initialStatuses[m.id] = 'loading';
-      }
     });
 
     setMediaMap(map);
     mediaMapRef.current = map;
-    setSourceStatuses(initialStatuses);
-
-    const setStatus = (id: string, status: SourcePullStatus) => {
-      setSourceStatuses((prev) => ({ ...prev, [id]: status }));
-    };
 
     const pullPromises = data.mediaLibrary.map(async (media) => {
       if (media.proceduralType || !media.url) return;
@@ -147,52 +126,47 @@ export const EdlPlayerPage: React.FC<EdlPlayerPageProps> = ({
         audioEngine.getAudioBuffer(media).catch(() => {});
         await new Promise<void>((resolve) => {
           if (video.readyState >= 2 && video.videoWidth > 0) {
-            setStatus(media.id, 'ready');
             resolve();
             return;
           }
           let settled = false;
-          const finish = (status: SourcePullStatus) => {
+          const finish = () => {
             if (settled) return;
             settled = true;
             video.removeEventListener('loadeddata', onReady);
             video.removeEventListener('canplay', onReady);
             video.removeEventListener('error', onErr);
-            setStatus(media.id, status);
             resolve();
           };
-          const onReady = () => finish('ready');
-          const onErr = () => finish('error');
+          const onReady = () => finish();
+          const onErr = () => finish();
           video.addEventListener('loadeddata', onReady);
           video.addEventListener('canplay', onReady);
           video.addEventListener('error', onErr);
-          setTimeout(() => finish(video.readyState >= 2 ? 'ready' : 'error'), 8000);
+          setTimeout(() => finish(), 8000);
         });
       } else if (media.type === 'audio') {
         try {
-          const buf = await audioEngine.getAudioBuffer(media);
-          setStatus(media.id, buf ? 'ready' : 'error');
+          await audioEngine.getAudioBuffer(media);
         } catch {
-          setStatus(media.id, 'error');
+          // Audio element unavailable
         }
       } else if (media.type === 'image') {
         const img = mediaPool.getImageElement(media);
         await new Promise<void>((resolve) => {
           if (img.complete && img.naturalWidth > 0) {
-            setStatus(media.id, 'ready');
             resolve();
             return;
           }
           let settled = false;
-          const finish = (status: SourcePullStatus) => {
+          const finish = () => {
             if (settled) return;
             settled = true;
-            setStatus(media.id, status);
             resolve();
           };
-          img.addEventListener('load', () => finish('ready'), { once: true });
-          img.addEventListener('error', () => finish('error'), { once: true });
-          setTimeout(() => finish(img.complete && img.naturalWidth > 0 ? 'ready' : 'error'), 6000);
+          img.addEventListener('load', finish, { once: true });
+          img.addEventListener('error', finish, { once: true });
+          setTimeout(finish, 6000);
         });
       }
     });
@@ -223,7 +197,6 @@ export const EdlPlayerPage: React.FC<EdlPlayerPageProps> = ({
         if (cancelled) return;
         const parsed = parseEdlJsonToProjectData(loadedEdl);
         setServerMeta(meta);
-        setEdl(parsed.edl);
         setProjectData(parsed.projectData);
         setMissingSourceNames(parsed.missingSourceNames);
         setIsLoadingProject(false);
@@ -253,7 +226,6 @@ export const EdlPlayerPage: React.FC<EdlPlayerPageProps> = ({
       const parsed = parseEdlJsonToProjectData(storedEdl);
 
       setServerMeta(meta);
-      setEdl(parsed.edl);
       setProjectData(parsed.projectData);
       setMissingSourceNames(parsed.missingSourceNames);
       setUploadSuccessMsg(`Saved "${meta.filename}" to server and pulled source media.`);
@@ -477,23 +449,6 @@ export const EdlPlayerPage: React.FC<EdlPlayerPageProps> = ({
     }
   };
 
-  const statusLabel = (status?: SourcePullStatus) => {
-    switch (status) {
-      case 'ready':
-        return { text: 'Stream ready', color: 'text-emerald-400' };
-      case 'procedural':
-        return { text: 'Procedural graphic', color: 'text-blue-400' };
-      case 'loading':
-        return { text: 'Pulling media...', color: 'text-zinc-300' };
-      case 'missing-url':
-        return { text: 'No source URL', color: 'text-amber-400' };
-      case 'error':
-        return { text: 'Stream unavailable', color: 'text-red-400' };
-      default:
-        return { text: 'Pending', color: 'text-zinc-500' };
-    }
-  };
-
   return (
     <div className="min-h-screen bg-[#09090b] text-zinc-100 flex flex-col">
       <SiteHeader
@@ -521,8 +476,6 @@ export const EdlPlayerPage: React.FC<EdlPlayerPageProps> = ({
                 <span className="font-mono tabular-nums">{projectData.settings.fps} FPS</span>
                 <span aria-hidden="true">·</span>
                 <span className="font-mono tabular-nums">{formatDuration(totalDuration)}</span>
-                <span aria-hidden="true">·</span>
-                <span className="font-mono tabular-nums">{projectData.clips.length} edit decisions</span>
               </div>
             ) : (
               <p className="text-sm text-zinc-400 mt-1">
@@ -700,242 +653,131 @@ export const EdlPlayerPage: React.FC<EdlPlayerPageProps> = ({
           </div>
         )}
 
-        {/* Active Player Stage + Edit Decisions / Source URLs Sidebar */}
+        {/* Active Player Stage */}
         {!isLoadingProject && projectData && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            {/* Left: Video Compositor Viewport & Controls */}
-            <div className="lg:col-span-8 flex flex-col gap-3">
-              <div
-                ref={stageContainerRef}
-                className="bg-black border border-zinc-800 rounded-xl overflow-hidden flex flex-col"
-              >
-                <div className="w-full bg-black flex items-center justify-center p-2 sm:p-4 min-h-[280px] max-h-[62vh]">
-                  <div
-                    className="relative max-w-full max-h-[56vh] bg-black flex items-center justify-center"
-                    style={{
-                      aspectRatio: `${projectData.settings.width} / ${projectData.settings.height}`,
-                    }}
-                  >
-                    <canvas
-                      ref={canvasRef}
-                      width={projectData.settings.width}
-                      height={projectData.settings.height}
-                      onClick={handleTogglePlay}
-                      className="w-full h-full object-contain cursor-pointer"
-                    />
-                  </div>
-                </div>
-
-                {/* Scrubber Bar */}
+          <div className="w-full flex flex-col gap-3">
+            <div
+              ref={stageContainerRef}
+              className="bg-black border border-zinc-800 rounded-xl overflow-hidden flex flex-col"
+            >
+              <div className="w-full bg-black flex items-center justify-center p-2 sm:p-4 min-h-[320px] max-h-[70vh]">
                 <div
-                  onMouseDown={(e) => {
-                    const rect = e.currentTarget.getBoundingClientRect();
-                    const p = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-                    setCurrentTime(p * totalDuration);
-
-                    const onMove = (ev: MouseEvent) => {
-                      const ratio = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width));
-                      setCurrentTime(ratio * totalDuration);
-                    };
-                    const onUp = () => {
-                      window.removeEventListener('mousemove', onMove);
-                      window.removeEventListener('mouseup', onUp);
-                    };
-                    window.addEventListener('mousemove', onMove);
-                    window.addEventListener('mouseup', onUp);
+                  className="relative max-w-full max-h-[64vh] bg-black flex items-center justify-center"
+                  style={{
+                    aspectRatio: `${projectData.settings.width} / ${projectData.settings.height}`,
                   }}
-                  className="h-2 bg-zinc-900 hover:h-2.5 transition-all cursor-pointer relative border-t border-zinc-800"
-                  title="Seek timeline"
                 >
-                  <div
-                    className="h-full bg-blue-500"
-                    style={{ width: `${(currentTime / Math.max(0.01, totalDuration)) * 100}%` }}
+                  <canvas
+                    ref={canvasRef}
+                    width={projectData.settings.width}
+                    height={projectData.settings.height}
+                    onClick={handleTogglePlay}
+                    className="w-full h-full object-contain cursor-pointer"
                   />
                 </div>
-
-                {/* Transport Controls */}
-                <div className="h-14 px-4 bg-[#121216] border-t border-zinc-800 flex items-center justify-between gap-4">
-                  <div className="flex items-center gap-3">
-                    <button
-                      type="button"
-                      id="btn-edl-player-toggle"
-                      onClick={handleTogglePlay}
-                      className="w-9 h-9 rounded-full bg-blue-600 hover:bg-blue-500 text-white flex items-center justify-center transition-colors cursor-pointer shrink-0"
-                      title={isPlaying ? 'Pause' : 'Play'}
-                    >
-                      {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 ml-0.5" />}
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setIsLooping((v) => !v)}
-                      className={`p-2 rounded-lg text-xs transition-colors cursor-pointer ${
-                        isLooping
-                          ? 'bg-blue-600/20 text-blue-400'
-                          : 'text-zinc-400 hover:text-white hover:bg-zinc-800'
-                      }`}
-                      title="Loop playback"
-                    >
-                      <RotateCcw className="w-4 h-4" />
-                    </button>
-
-                    <div className="font-mono tabular-nums text-xs text-zinc-300">
-                      <span className="text-white font-semibold">
-                        {formatTimecode(currentTime, projectData.settings.fps)}
-                      </span>
-                      <span className="text-zinc-600 mx-1.5">/</span>
-                      <span className="text-zinc-400">
-                        {formatTimecode(totalDuration, projectData.settings.fps)}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-3">
-                    <button
-                      type="button"
-                      onClick={() => setIsMuted((m) => !m)}
-                      className="text-zinc-400 hover:text-white transition-colors cursor-pointer"
-                      title={isMuted ? 'Unmute' : 'Mute'}
-                    >
-                      {isMuted || volume === 0 ? (
-                        <VolumeX className="w-4 h-4" />
-                      ) : (
-                        <Volume2 className="w-4 h-4" />
-                      )}
-                    </button>
-                    <input
-                      type="range"
-                      min="0"
-                      max="1"
-                      step="0.05"
-                      value={isMuted ? 0 : volume}
-                      onChange={(e) => {
-                        setVolume(parseFloat(e.target.value));
-                        if (isMuted) setIsMuted(false);
-                      }}
-                      className="w-20 h-1 bg-zinc-800 accent-blue-500 cursor-pointer"
-                    />
-                    <button
-                      type="button"
-                      onClick={handleToggleFullscreen}
-                      className="p-1.5 text-zinc-400 hover:text-white hover:bg-zinc-800 rounded-md transition-colors cursor-pointer"
-                      title="Toggle fullscreen"
-                    >
-                      {isFullscreen ? (
-                        <Minimize2 className="w-4 h-4" />
-                      ) : (
-                        <Maximize2 className="w-4 h-4" />
-                      )}
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Right: Source URLs & Edit Decisions Inspector */}
-            <div className="lg:col-span-4 flex flex-col gap-5">
-              {/* Pulled Source URLs */}
-              <div className="bg-[#121216] border border-zinc-800 rounded-xl p-5">
-                <h2 className="font-['Outfit'] text-sm font-semibold text-white mb-1">
-                  Source URLs ({edl?.sources.length || 0})
-                </h2>
-                <p className="text-xs text-zinc-500 mb-4">
-                  Media pulled directly from source URLs referenced in the JSON.
-                </p>
-
-                {!edl || edl.sources.length === 0 ? (
-                  <p className="text-xs text-zinc-500">No external sources in this project.</p>
-                ) : (
-                  <div className="divide-y divide-zinc-800/80 max-h-60 overflow-y-auto pr-1">
-                    {edl.sources.map((src) => {
-                      const st = statusLabel(sourceStatuses[src.id]);
-                      return (
-                        <div key={src.id} className="py-2.5 first:pt-0 last:pb-0">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-xs font-medium text-zinc-200 truncate">
-                              {src.name}
-                            </span>
-                            <span className={`text-[11px] font-medium shrink-0 ${st.color}`}>
-                              {st.text}
-                            </span>
-                          </div>
-                          {src.sourceUrl ? (
-                            <a
-                              href={src.sourceUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="mt-1 text-[11px] text-zinc-500 hover:text-blue-400 flex items-center gap-1 truncate"
-                            >
-                              <span className="truncate">{src.sourceUrl}</span>
-                              <ExternalLink className="w-3 h-3 shrink-0" />
-                            </a>
-                          ) : (
-                            <p className="mt-1 text-[11px] text-zinc-500">
-                              {src.proceduralType
-                                ? `Generated motion (${src.proceduralType})`
-                                : 'Local-only asset (no remote URL)'}
-                            </p>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
               </div>
 
-              {/* Edit Decisions List */}
-              <div className="bg-[#121216] border border-zinc-800 rounded-xl p-5">
-                <div className="flex items-center justify-between mb-3">
-                  <h2 className="font-['Outfit'] text-sm font-semibold text-white">
-                    Edit Decisions ({edl?.editDecisions.length || 0})
-                  </h2>
+              {/* Scrubber Bar */}
+              <div
+                onMouseDown={(e) => {
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const p = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+                  setCurrentTime(p * totalDuration);
+
+                  const onMove = (ev: MouseEvent) => {
+                    const ratio = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width));
+                    setCurrentTime(ratio * totalDuration);
+                  };
+                  const onUp = () => {
+                    window.removeEventListener('mousemove', onMove);
+                    window.removeEventListener('mouseup', onUp);
+                  };
+                  window.addEventListener('mousemove', onMove);
+                  window.addEventListener('mouseup', onUp);
+                }}
+                className="h-2 bg-zinc-900 hover:h-2.5 transition-all cursor-pointer relative border-t border-zinc-800"
+                title="Seek timeline"
+              >
+                <div
+                  className="h-full bg-blue-500"
+                  style={{ width: `${(currentTime / Math.max(0.01, totalDuration)) * 100}%` }}
+                />
+              </div>
+
+              {/* Transport Controls */}
+              <div className="h-14 px-4 bg-[#121216] border-t border-zinc-800 flex items-center justify-between gap-4">
+                <div className="flex items-center gap-3">
                   <button
                     type="button"
-                    onClick={() => onNavigate('/gallery')}
-                    className="text-xs text-blue-400 hover:text-blue-300 inline-flex items-center gap-1 cursor-pointer"
+                    id="btn-edl-player-toggle"
+                    onClick={handleTogglePlay}
+                    className="w-9 h-9 rounded-full bg-blue-600 hover:bg-blue-500 text-white flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                    title={isPlaying ? 'Pause' : 'Play'}
                   >
-                    <LayoutGrid className="w-3.5 h-3.5" />
-                    <span>Gallery</span>
+                    {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 ml-0.5" />}
                   </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setIsLooping((v) => !v)}
+                    className={`p-2 rounded-lg text-xs transition-colors cursor-pointer ${
+                      isLooping
+                        ? 'bg-blue-600/20 text-blue-400'
+                        : 'text-zinc-400 hover:text-white hover:bg-zinc-800'
+                    }`}
+                    title="Loop playback"
+                  >
+                    <RotateCcw className="w-4 h-4" />
+                  </button>
+
+                  <div className="font-mono tabular-nums text-xs text-zinc-300">
+                    <span className="text-white font-semibold">
+                      {formatTimecode(currentTime, projectData.settings.fps)}
+                    </span>
+                    <span className="text-zinc-600 mx-1.5">/</span>
+                    <span className="text-zinc-400">
+                      {formatTimecode(totalDuration, projectData.settings.fps)}
+                    </span>
+                  </div>
                 </div>
 
-                <div className="divide-y divide-zinc-800/80 max-h-72 overflow-y-auto pr-1">
-                  {edl?.editDecisions.map((decision) => {
-                    const isActive =
-                      currentTime >= decision.timelineStart &&
-                      currentTime < decision.timelineStart + decision.duration;
-                    return (
-                      <button
-                        key={decision.id}
-                        type="button"
-                        onClick={() => setCurrentTime(decision.timelineStart)}
-                        className={`w-full py-2.5 px-2 -mx-2 rounded-lg text-left transition-colors cursor-pointer flex items-center justify-between gap-2 ${
-                          isActive ? 'bg-blue-600/15' : 'hover:bg-zinc-900/70'
-                        }`}
-                      >
-                        <div className="min-w-0">
-                          <p
-                            className={`text-xs font-medium truncate ${
-                              isActive ? 'text-blue-300' : 'text-zinc-200'
-                            }`}
-                          >
-                            {decision.name}
-                          </p>
-                          <p className="text-[11px] text-zinc-500 mt-0.5 flex items-center gap-1.5 font-mono tabular-nums">
-                            <span className="capitalize">{decision.type}</span>
-                            <span aria-hidden="true">·</span>
-                            <span>in {decision.sourceStart.toFixed(1)}s</span>
-                            <span aria-hidden="true">·</span>
-                            <span>len {decision.duration.toFixed(1)}s</span>
-                          </p>
-                        </div>
-                        <span className="text-[11px] font-mono tabular-nums text-zinc-400 shrink-0 flex items-center gap-1">
-                          <Clock className="w-3 h-3 text-zinc-500" />
-                          {decision.timelineStart.toFixed(1)}s
-                        </span>
-                      </button>
-                    );
-                  })}
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setIsMuted((m) => !m)}
+                    className="text-zinc-400 hover:text-white transition-colors cursor-pointer"
+                    title={isMuted ? 'Unmute' : 'Mute'}
+                  >
+                    {isMuted || volume === 0 ? (
+                      <VolumeX className="w-4 h-4" />
+                    ) : (
+                      <Volume2 className="w-4 h-4" />
+                    )}
+                  </button>
+                  <input
+                    type="range"
+                    min="0"
+                    max="1"
+                    step="0.05"
+                    value={isMuted ? 0 : volume}
+                    onChange={(e) => {
+                      setVolume(parseFloat(e.target.value));
+                      if (isMuted) setIsMuted(false);
+                    }}
+                    className="w-20 h-1 bg-zinc-800 accent-blue-500 cursor-pointer"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleToggleFullscreen}
+                    className="p-1.5 text-zinc-400 hover:text-white hover:bg-zinc-800 rounded-md transition-colors cursor-pointer"
+                    title="Toggle fullscreen"
+                  >
+                    {isFullscreen ? (
+                      <Minimize2 className="w-4 h-4" />
+                    ) : (
+                      <Maximize2 className="w-4 h-4" />
+                    )}
+                  </button>
                 </div>
               </div>
             </div>
