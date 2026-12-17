@@ -70,8 +70,10 @@ function sanitizeFilename(raw: unknown, fallbackTitle: string): string {
   return cleaned.endsWith('.json') ? cleaned : `${cleaned}.json`;
 }
 
+const projectsRouter = express.Router();
+
 // List all stored JSON projects on the server
-app.get('/api/projects', async (_req, res) => {
+projectsRouter.get('/', async (_req, res) => {
   try {
     const entries = await fs.promises.readdir(DATA_DIR, { withFileTypes: true });
     const projects: StoredProjectRecord['meta'][] = [];
@@ -101,7 +103,7 @@ app.get('/api/projects', async (_req, res) => {
 });
 
 // Upload & store a project EDL JSON file on the server
-app.post('/api/projects', async (req, res) => {
+projectsRouter.post('/', async (req, res) => {
   try {
     const body = req.body as Record<string, unknown> | undefined;
     if (!body || typeof body !== 'object') {
@@ -256,7 +258,7 @@ app.post('/api/projects', async (req, res) => {
 });
 
 // Get a single stored project JSON by ID
-app.get('/api/projects/:id', async (req, res) => {
+projectsRouter.get('/:id', async (req, res) => {
   try {
     const filePath = resolveSafeProjectFile(req.params.id);
     if (!filePath) {
@@ -279,7 +281,7 @@ app.get('/api/projects/:id', async (req, res) => {
 });
 
 // Update stored project title by ID
-app.patch('/api/projects/:id', async (req, res) => {
+projectsRouter.patch('/:id', async (req, res) => {
   try {
     const filePath = resolveSafeProjectFile(req.params.id);
     if (!filePath) {
@@ -317,7 +319,7 @@ app.patch('/api/projects/:id', async (req, res) => {
 });
 
 // Delete a stored project JSON by ID
-app.delete('/api/projects/:id', async (req, res) => {
+projectsRouter.delete('/:id', async (req, res) => {
   try {
     const filePath = resolveSafeProjectFile(req.params.id);
     if (!filePath) {
@@ -335,6 +337,9 @@ app.delete('/api/projects/:id', async (req, res) => {
   }
 });
 
+app.use('/api/projects', projectsRouter);
+app.use('/videoeditor/api/projects', projectsRouter);
+
 async function startServer() {
   if (!isProd) {
     const { createServer: createViteServer } = await import('vite');
@@ -344,9 +349,14 @@ async function startServer() {
     });
     app.use(vite.middlewares);
   } else {
-    app.use(express.static(path.resolve(__dirname, 'dist')));
+    const distDir = path.resolve(__dirname, 'dist');
+    app.use('/videoeditor', express.static(distDir));
+    app.use(express.static(distDir));
+    app.get('/videoeditor/*', (_req, res) => {
+      res.sendFile(path.resolve(distDir, 'index.html'));
+    });
     app.get('*', (_req, res) => {
-      res.sendFile(path.resolve(__dirname, 'dist', 'index.html'));
+      res.sendFile(path.resolve(distDir, 'index.html'));
     });
   }
 

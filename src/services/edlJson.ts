@@ -273,13 +273,121 @@ export function parseEdlJsonToProjectData(input: unknown): {
   };
 }
 
-export async function apiListServerProjects(): Promise<ServerProjectMeta[]> {
-  const res = await fetch('/api/projects');
-  if (!res.ok) {
-    throw new Error('Failed to load gallery projects from server.');
+const STATIC_GALLERY_STORAGE_KEY = 'video_studio_static_edl_gallery_v1';
+
+function getApiProjectsEndpoint(suffix = ''): string {
+  const baseEnv = import.meta.env.BASE_URL || '/';
+  if (baseEnv === '.' || baseEnv === './') {
+    return `api/projects${suffix}`;
   }
-  const data = (await res.json()) as { projects?: ServerProjectMeta[] };
-  return Array.isArray(data.projects) ? data.projects : [];
+  const normalizedBase = baseEnv.endsWith('/') ? baseEnv : `${baseEnv}/`;
+  return `${normalizedBase}api/projects${suffix}`;
+}
+
+function isJsonContentType(res: Response): boolean {
+  const ct = res.headers.get('content-type') || '';
+  return ct.toLowerCase().includes('application/json');
+}
+
+interface StoredStaticRecord {
+  meta: ServerProjectMeta;
+  edl: ProjectEdlJson;
+}
+
+function readStaticGalleryStore(): StoredStaticRecord[] {
+  try {
+    const raw = localStorage.getItem(STATIC_GALLERY_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as StoredStaticRecord[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeStaticGalleryStore(records: StoredStaticRecord[]): void {
+  localStorage.setItem(STATIC_GALLERY_STORAGE_KEY, JSON.stringify(records));
+}
+
+function saveToStaticGallery(
+  edl: ProjectEdlJson,
+  filename?: string
+): { meta: ServerProjectMeta; edl: ProjectEdlJson } {
+  const hasEmbeddedMedia = edl.sources.some(
+    (s) => s.sourceUrl && /^data:(?:video|audio|image)\//i.test(s.sourceUrl.trim())
+  );
+  if (hasEmbeddedMedia) {
+    throw new Error('Embedded media files are not permitted in project JSON files. Use source URLs only.');
+  }
+
+  const title = (edl.project.title || 'Untitled Project').trim().slice(0, 120) || 'Untitled Project';
+  const slug =
+    title
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 32) || 'project';
+  const id = `${slug}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+
+  const cleanFileBase =
+    (filename || `${title}.json`).split('/').pop()?.replace(/[^a-zA-Z0-9._-]/g, '_') || `${slug}.json`;
+  const finalFilename = cleanFileBase.endsWith('.json') ? cleanFileBase : `${cleanFileBase}.json`;
+
+  const sourceUrls = Array.from(
+    new Set(edl.sources.map((s) => s.sourceUrl).filter((u): u is string => Boolean(u)))
+  );
+
+  const normalizedEdl: ProjectEdlJson = {
+    ...edl,
+    project: {
+      ...edl.project,
+      id,
+      title,
+    },
+  };
+
+  const meta: ServerProjectMeta = {
+    id,
+    title,
+    filename: finalFilename,
+    uploadedAt: Date.now(),
+    duration: normalizedEdl.project.duration,
+    width: normalizedEdl.project.width,
+    height: normalizedEdl.project.height,
+    fps: normalizedEdl.project.fps,
+    clipCount: normalizedEdl.editDecisions.length,
+    sourceCount: normalizedEdl.sources.length,
+    sourceUrls,
+    textOverlayCount: normalizedEdl.editDecisions.filter((d) => d.type === 'text').length,
+  };
+
+  const records = readStaticGalleryStore();
+  records.unshift({ meta, edl: normalizedEdl });
+  writeStaticGalleryStore(records);
+  return { meta, edl: normalizedEdl };
+}
+
+export async function apiListServerProjects(): Promise<ServerProjectMeta[]> {
+  try {
+    const res = await fetch(getApiProjectsEndpoint());
+    if (isJsonContentType(res)) {
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => ({}));
+        throw new Error((errBody as { error?: string }).error || 'Failed to load gallery projects from server.');
+      }
+      const data = (await res.json()) as { projects?: ServerProjectMeta[] };
+      return Array.isArray(data.projects) ? data.projects : [];
+    }
+  } catch (err) {
+    if (err instanceof Error && err.message.startsWith('Failed to load gallery')) {
+      throw err;
+    }
+  }
+
+  // Static deployment fallback (e.g. FTP static hosting without Node backend)
+  return readStaticGalleryStore()
+    .map((r) => r.meta)
+    .sort((a, b) => (b.uploadedAt || 0) - (a.uploadedAt || 0));
 }
 
 export async function apiUploadProjectJson(
@@ -296,32 +404,63 @@ export async function apiUploadProjectJson(
   // Normalize on client first to strip any accidental non-URL fields and validate structure
   const { edl } = parseEdlJsonToProjectData(parsed);
 
-  const res = await fetch('/api/projects', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      filename: filename || `${edl.project.title || 'project'}.json`,
-      edl,
-    }),
-  });
+  try {
+    const res = await fetch(getApiProjectsEndpoint(), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        filename: filename || `${edl.project.title || 'project'}.json`,
+        edl,
+      }),
+    });
 
-  if (!res.ok) {
-    const errBody = await res.json().catch(() => ({}));
-    throw new Error((errBody as { error?: string }).error || 'Failed to store JSON file on server.');
+    if (isJsonContentType(res)) {
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => ({}));
+        throw new Error((errBody as { error?: string }).error || 'Failed to store JSON file on server.');
+      }
+      return (await res.json()) as { meta: ServerProjectMeta; edl: ProjectEdlJson };
+    }
+  } catch (err) {
+    if (
+      err instanceof Error &&
+      (err.message.includes('Failed to store') ||
+        err.message.includes('not permitted') ||
+        err.message.includes('must contain'))
+    ) {
+      throw err;
+    }
   }
 
-  return (await res.json()) as { meta: ServerProjectMeta; edl: ProjectEdlJson };
+  return saveToStaticGallery(edl, filename);
 }
 
 export async function apiGetServerProject(
   id: string
 ): Promise<{ meta: ServerProjectMeta; edl: ProjectEdlJson }> {
-  const res = await fetch(`/api/projects/${encodeURIComponent(id)}`);
-  if (!res.ok) {
-    const errBody = await res.json().catch(() => ({}));
-    throw new Error((errBody as { error?: string }).error || 'Project JSON not found on server.');
+  try {
+    const res = await fetch(getApiProjectsEndpoint(`/${encodeURIComponent(id)}`));
+    if (isJsonContentType(res)) {
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => ({}));
+        throw new Error((errBody as { error?: string }).error || 'Project JSON not found on server.');
+      }
+      return (await res.json()) as { meta: ServerProjectMeta; edl: ProjectEdlJson };
+    }
+  } catch (err) {
+    if (
+      err instanceof Error &&
+      (err.message.includes('not found') || err.message.includes('Failed to load') || err.message.includes('Invalid'))
+    ) {
+      throw err;
+    }
   }
-  return (await res.json()) as { meta: ServerProjectMeta; edl: ProjectEdlJson };
+
+  const found = readStaticGalleryStore().find((r) => r.meta.id === id);
+  if (!found) {
+    throw new Error('Project JSON not found in gallery.');
+  }
+  return found;
 }
 
 export async function apiSaveProjectToGallery(
@@ -333,48 +472,102 @@ export async function apiSaveProjectToGallery(
       .toLowerCase()
       .replace(/[^a-z0-9_-]+/g, '_')
       .replace(/^_+|_+$/g, '') || 'project';
+  const filename = `${safeBase}.json`;
 
-  const res = await fetch('/api/projects', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      filename: `${safeBase}.json`,
-      edl,
-    }),
-  });
+  try {
+    const res = await fetch(getApiProjectsEndpoint(), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        filename,
+        edl,
+      }),
+    });
 
-  if (!res.ok) {
-    const errBody = await res.json().catch(() => ({}));
-    throw new Error((errBody as { error?: string }).error || 'Failed to save project JSON to gallery.');
+    if (isJsonContentType(res)) {
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => ({}));
+        throw new Error((errBody as { error?: string }).error || 'Failed to save project JSON to gallery.');
+      }
+      return (await res.json()) as { meta: ServerProjectMeta; edl: ProjectEdlJson };
+    }
+  } catch (err) {
+    if (
+      err instanceof Error &&
+      (err.message.includes('Failed to save') ||
+        err.message.includes('not permitted') ||
+        err.message.includes('must contain'))
+    ) {
+      throw err;
+    }
   }
 
-  return (await res.json()) as { meta: ServerProjectMeta; edl: ProjectEdlJson };
+  return saveToStaticGallery(edl, filename);
 }
 
 export async function apiRenameServerProject(
   id: string,
   title: string
 ): Promise<{ meta: ServerProjectMeta; edl: ProjectEdlJson }> {
-  const res = await fetch(`/api/projects/${encodeURIComponent(id)}`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ title }),
-  });
+  try {
+    const res = await fetch(getApiProjectsEndpoint(`/${encodeURIComponent(id)}`), {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title }),
+    });
 
-  if (!res.ok) {
-    const errBody = await res.json().catch(() => ({}));
-    throw new Error((errBody as { error?: string }).error || 'Failed to rename project.');
+    if (isJsonContentType(res)) {
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => ({}));
+        throw new Error((errBody as { error?: string }).error || 'Failed to rename project.');
+      }
+      return (await res.json()) as { meta: ServerProjectMeta; edl: ProjectEdlJson };
+    }
+  } catch (err) {
+    if (
+      err instanceof Error &&
+      (err.message.includes('Failed to rename') ||
+        err.message.includes('cannot be empty') ||
+        err.message.includes('not found') ||
+        err.message.includes('Invalid'))
+    ) {
+      throw err;
+    }
   }
 
-  return (await res.json()) as { meta: ServerProjectMeta; edl: ProjectEdlJson };
+  const cleanTitle = title.trim().slice(0, 120);
+  if (!cleanTitle) {
+    throw new Error('Project name cannot be empty.');
+  }
+  const records = readStaticGalleryStore();
+  const idx = records.findIndex((r) => r.meta.id === id);
+  if (idx === -1) {
+    throw new Error('Project JSON not found in gallery.');
+  }
+  records[idx].meta.title = cleanTitle;
+  records[idx].edl.project.title = cleanTitle;
+  writeStaticGalleryStore(records);
+  return records[idx];
 }
 
 export async function apiDeleteServerProject(id: string): Promise<void> {
-  const res = await fetch(`/api/projects/${encodeURIComponent(id)}`, {
-    method: 'DELETE',
-  });
-  if (!res.ok) {
-    const errBody = await res.json().catch(() => ({}));
-    throw new Error((errBody as { error?: string }).error || 'Failed to delete project from server.');
+  try {
+    const res = await fetch(getApiProjectsEndpoint(`/${encodeURIComponent(id)}`), {
+      method: 'DELETE',
+    });
+    if (isJsonContentType(res)) {
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => ({}));
+        throw new Error((errBody as { error?: string }).error || 'Failed to delete project from server.');
+      }
+      return;
+    }
+  } catch (err) {
+    if (err instanceof Error && err.message.includes('Failed to delete')) {
+      throw err;
+    }
   }
+
+  const records = readStaticGalleryStore().filter((r) => r.meta.id !== id);
+  writeStaticGalleryStore(records);
 }

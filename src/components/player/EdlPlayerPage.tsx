@@ -33,6 +33,7 @@ import { compositor } from '../../engine/Compositor';
 import { mediaPool } from '../../engine/mediaPool';
 import { audioEngine } from '../../engine/AudioEngine';
 import { formatTimecode, formatDuration } from '../../utils/timeFormat';
+import { replaceAppRoute } from '../../utils/routing';
 
 interface EdlPlayerPageProps {
   projectId?: string;
@@ -258,10 +259,8 @@ export const EdlPlayerPage: React.FC<EdlPlayerPageProps> = ({
       setUploadSuccessMsg(`Saved "${meta.filename}" to server and pulled source media.`);
 
       setRecentProjects((prev) => [meta, ...prev.filter((p) => p.id !== meta.id)]);
-      // Update URL cleanly to reflect the stored server project ID
-      if (window.location.pathname !== `/player/${meta.id}`) {
-        window.history.replaceState({}, '', `/player/${meta.id}`);
-      }
+      // Update hash route cleanly without modifying the deployment subpath
+      replaceAppRoute(`/player/${meta.id}`);
 
       await pullMediaSources(parsed.projectData, true);
     } catch (err) {

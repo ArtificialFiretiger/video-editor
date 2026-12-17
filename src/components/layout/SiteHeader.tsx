@@ -1,4 +1,5 @@
 import React from 'react';
+import { toAppHref } from '../../utils/routing';
 
 interface SiteHeaderProps {
   currentPath: string;
@@ -30,7 +31,7 @@ export const SiteHeader: React.FC<SiteHeaderProps> = ({
       <div className="max-w-[1200px] mx-auto h-full px-6 flex items-center justify-between gap-8">
         {/* Zone 1: Single clean wordmark element */}
         <a
-          href="/"
+          href={toAppHref('/')}
           onClick={(e) => {
             e.preventDefault();
             onNavigate('/');
@@ -43,7 +44,7 @@ export const SiteHeader: React.FC<SiteHeaderProps> = ({
         {/* Zone 2: Clean single-line text navigation links */}
         <nav className="hidden md:flex items-center gap-7" aria-label="Main navigation">
           <a
-            href="/"
+            href={toAppHref('/')}
             onClick={(e) => {
               e.preventDefault();
               onNavigate('/');
@@ -53,7 +54,7 @@ export const SiteHeader: React.FC<SiteHeaderProps> = ({
             Home
           </a>
           <a
-            href="/editor"
+            href={toAppHref('/editor')}
             onClick={(e) => {
               e.preventDefault();
               onNavigate('/editor');
@@ -63,7 +64,7 @@ export const SiteHeader: React.FC<SiteHeaderProps> = ({
             Video Editor
           </a>
           <a
-            href="/player"
+            href={toAppHref('/player')}
             onClick={(e) => {
               e.preventDefault();
               onNavigate('/player');
@@ -73,7 +74,7 @@ export const SiteHeader: React.FC<SiteHeaderProps> = ({
             Video Player
           </a>
           <a
-            href="/gallery"
+            href={toAppHref('/gallery')}
             onClick={(e) => {
               e.preventDefault();
               onNavigate('/gallery');
@@ -102,7 +103,7 @@ export const SiteHeader: React.FC<SiteHeaderProps> = ({
         aria-label="Mobile navigation"
       >
         <a
-          href="/"
+          href={toAppHref('/')}
           onClick={(e) => {
             e.preventDefault();
             onNavigate('/');
@@ -112,7 +113,7 @@ export const SiteHeader: React.FC<SiteHeaderProps> = ({
           Home
         </a>
         <a
-          href="/editor"
+          href={toAppHref('/editor')}
           onClick={(e) => {
             e.preventDefault();
             onNavigate('/editor');
@@ -122,7 +123,7 @@ export const SiteHeader: React.FC<SiteHeaderProps> = ({
           Video Editor
         </a>
         <a
-          href="/player"
+          href={toAppHref('/player')}
           onClick={(e) => {
             e.preventDefault();
             onNavigate('/player');
@@ -132,7 +133,7 @@ export const SiteHeader: React.FC<SiteHeaderProps> = ({
           Player
         </a>
         <a
-          href="/gallery"
+          href={toAppHref('/gallery')}
           onClick={(e) => {
             e.preventDefault();
             onNavigate('/gallery');

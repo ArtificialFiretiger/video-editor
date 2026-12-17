@@ -3,6 +3,10 @@ import { ArrowRight, Film, Play, LayoutGrid, FileCode2 } from 'lucide-react';
 import { SiteHeader } from '../layout/SiteHeader';
 import { ServerProjectMeta } from '../../types';
 import { apiListServerProjects } from '../../services/edlJson';
+import { toAppHref } from '../../utils/routing';
+import heroEditingSuiteImg from 'studio.jpg';
+import cardPlayerCinemaImg from 'viewer.jpg';
+import cardGalleryArchiveImg from 'editor.jpg';
 
 interface LandingPageProps {
   onNavigate: (path: string) => void;
@@ -57,7 +61,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate }) => {
                 {/* Primary & Secondary Workspace Links */}
                 <div className="flex flex-wrap items-center gap-3">
                   <a
-                    href="/editor"
+                    href={toAppHref('/editor')}
                     onClick={(e) => {
                       e.preventDefault();
                       onNavigate('/editor');
@@ -70,7 +74,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate }) => {
                   </a>
 
                   <a
-                    href="/player"
+                    href={toAppHref('/player')}
                     onClick={(e) => {
                       e.preventDefault();
                       onNavigate('/player');
@@ -82,7 +86,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate }) => {
                   </a>
 
                   <a
-                    href="/gallery"
+                    href={toAppHref('/gallery')}
                     onClick={(e) => {
                       e.preventDefault();
                       onNavigate('/gallery');
@@ -118,7 +122,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate }) => {
               <div className="h-full min-h-[300px] lg:min-h-[420px] rounded-xl overflow-hidden border border-zinc-800 bg-[#121216] relative">
                 {!heroImgFailed ? (
                   <img
-                    src="/src/assets/images/hero_editing_suite_1797499479751.jpg"
+                    src={heroEditingSuiteImg}
                     alt="Dark color grading and video editing workstation"
                     referrerPolicy="no-referrer"
                     onError={() => setHeroImgFailed(true)}
@@ -186,7 +190,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate }) => {
               <div className="aspect-video w-full bg-zinc-950 overflow-hidden border-b border-zinc-800">
                 {!playerImgFailed ? (
                   <img
-                    src="/src/assets/images/card_player_cinema_1797499480780.jpg"
+                    src={cardPlayerCinemaImg}
                     alt="Screening room reference display playing edited footage"
                     referrerPolicy="no-referrer"
                     onError={() => setPlayerImgFailed(true)}
@@ -241,7 +245,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate }) => {
               <div className="aspect-video w-full bg-zinc-950 overflow-hidden border-b border-zinc-800">
                 {!galleryImgFailed ? (
                   <img
-                    src="/src/assets/images/card_gallery_archive_1797499481691.jpg"
+                    src={cardGalleryArchiveImg}
                     alt="Director storyboard sheets and archive drives"
                     referrerPolicy="no-referrer"
                     onError={() => setGalleryImgFailed(true)}
@@ -292,7 +296,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate }) => {
           <span>Video Editor Studio · Browser Timeline & JSON Playback</span>
           <div className="flex items-center gap-6">
             <a
-              href="/editor"
+              href={toAppHref('/editor')}
               onClick={(e) => {
                 e.preventDefault();
                 onNavigate('/editor');
@@ -302,7 +306,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate }) => {
               Video Editor
             </a>
             <a
-              href="/player"
+              href={toAppHref('/player')}
               onClick={(e) => {
                 e.preventDefault();
                 onNavigate('/player');
@@ -312,7 +316,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate }) => {
               Video Player
             </a>
             <a
-              href="/gallery"
+              href={toAppHref('/gallery')}
               onClick={(e) => {
                 e.preventDefault();
                 onNavigate('/gallery');
