@@ -19,6 +19,7 @@ import {
   PlayCircle,
   LayoutGrid,
   Loader2,
+  LogOut,
 } from 'lucide-react';
 import { ProjectSettings } from '../../types';
 import { RESOLUTION_PRESETS } from '../../constants/presets';
@@ -38,6 +39,7 @@ interface HeaderProps {
   onOpenProjectManager: (tab?: 'save' | 'load') => void;
   onQuickSave: () => void;
   onNavigate?: (path: string) => void;
+  onLogout?: () => void;
   isLoadingSamples: boolean;
 }
 
@@ -56,6 +58,7 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenProjectManager,
   onQuickSave,
   onNavigate,
+  onLogout,
   isLoadingSamples,
 }) => {
   const currentPreset = RESOLUTION_PRESETS.find((p) => p.id === settings.presetId) || RESOLUTION_PRESETS[0];
@@ -263,6 +266,19 @@ export const Header: React.FC<HeaderProps> = ({
           <Download className="w-3.5 h-3.5" />
           <span>Export Video</span>
         </button>
+
+        {onLogout && (
+          <button
+            id="btn-editor-logout"
+            type="button"
+            onClick={onLogout}
+            className="flex items-center gap-1.5 text-xs text-gray-300 hover:text-white hover:bg-[#282828] px-2.5 py-1.5 rounded-md border border-[#2a2a2a] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            title="Log out"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            <span className="hidden 2xl:inline">Log Out</span>
+          </button>
+        )}
       </div>
     </header>
   );

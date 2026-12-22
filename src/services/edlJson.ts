@@ -10,6 +10,7 @@ import {
   ServerProjectMeta,
 } from '../types';
 import { DEFAULT_TRACKS, DEFAULT_TRANSFORM, DEFAULT_AUDIO } from '../constants/presets';
+import { getAuthHeaders } from './auth';
 
 const EMBEDDED_MEDIA_SCHEME_RE = /^(?:blob:|data:)/i;
 const ALLOWED_SOURCE_URL_RE = /^(?:https?:\/\/|\/)/i;
@@ -309,10 +310,19 @@ async function serverRequest<T>(options: {
 }): Promise<T> {
   const { method, id, body, defaultError } = options;
 
+  const buildHeaders = (): Record<string, string> => {
+    const headers: Record<string, string> = { ...getAuthHeaders() };
+    if (body !== undefined) {
+      headers['Content-Type'] = 'application/json';
+    }
+    return headers;
+  };
+
   const tryNode = async (): Promise<{ matched: boolean; data?: T }> => {
+    const headers = buildHeaders();
     const res = await fetch(getNodeEndpoint(id), {
       method,
-      headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+      headers: Object.keys(headers).length > 0 ? headers : undefined,
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
     if (!isJsonContentType(res)) {
@@ -336,9 +346,10 @@ async function serverRequest<T>(options: {
       query._method = method;
     }
 
+    const headers = buildHeaders();
     const res = await fetch(getPhpEndpoint(query), {
       method: useOverride ? 'POST' : method,
-      headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+      headers: Object.keys(headers).length > 0 ? headers : undefined,
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
     if (!isJsonContentType(res)) {

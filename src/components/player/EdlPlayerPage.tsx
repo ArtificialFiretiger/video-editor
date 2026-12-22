@@ -36,6 +36,9 @@ interface EdlPlayerPageProps {
   autoPlayOnLoad?: boolean;
   onNavigate: (path: string) => void;
   onOpenInEditor: (projectData: ProjectData) => void;
+  isAuthenticated: boolean;
+  onOpenLogin: () => void;
+  onLogout: () => void;
 }
 
 export const EdlPlayerPage: React.FC<EdlPlayerPageProps> = ({
@@ -43,6 +46,9 @@ export const EdlPlayerPage: React.FC<EdlPlayerPageProps> = ({
   autoPlayOnLoad = false,
   onNavigate,
   onOpenInEditor,
+  isAuthenticated,
+  onOpenLogin,
+  onLogout,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const stageContainerRef = useRef<HTMLDivElement | null>(null);
@@ -456,6 +462,9 @@ export const EdlPlayerPage: React.FC<EdlPlayerPageProps> = ({
         onNavigate={onNavigate}
         primaryActionLabel="Open Gallery"
         primaryActionPath="/gallery"
+        isAuthenticated={isAuthenticated}
+        onOpenLogin={onOpenLogin}
+        onLogout={onLogout}
       />
 
       <main className="flex-1 max-w-[1280px] w-full mx-auto px-6 py-8 flex flex-col gap-6">
@@ -484,60 +493,62 @@ export const EdlPlayerPage: React.FC<EdlPlayerPageProps> = ({
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".json,application/json"
-              className="hidden"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) {
-                  void handleJsonFileUpload(file);
-                }
-                e.target.value = '';
-              }}
-            />
+          {isAuthenticated && (
+            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".json,application/json"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) {
+                    void handleJsonFileUpload(file);
+                  }
+                  e.target.value = '';
+                }}
+              />
 
-            <button
-              type="button"
-              id="btn-upload-player-json"
-              disabled={isUploading}
-              onClick={() => fileInputRef.current?.click()}
-              className="px-4 py-2 bg-blue-600 hover:bg-blue-500 disabled:opacity-60 text-white text-xs font-semibold rounded-lg transition-colors inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"
-            >
-              {isUploading ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <Upload className="w-3.5 h-3.5" />
-              )}
-              <span>{isUploading ? 'Storing on Server...' : 'Upload JSON File'}</span>
-            </button>
-
-            {projectData && (
               <button
                 type="button"
-                id="btn-player-edit-in-editor"
-                onClick={() => {
-                  setIsPlaying(false);
-                  audioEngine.stopAll();
-                  mediaPool.pauseAll();
-                  onOpenInEditor({
-                    ...projectData,
-                    settings: {
-                      ...projectData.settings,
-                      id: serverMeta?.id || projectData.settings.id,
-                      title: serverMeta?.title || projectData.settings.title,
-                    },
-                  });
-                }}
-                className="px-4 py-2 bg-[#141418] hover:bg-[#1d1d24] text-zinc-200 text-xs font-medium rounded-lg border border-zinc-800 transition-colors inline-flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
+                id="btn-upload-player-json"
+                disabled={isUploading}
+                onClick={() => fileInputRef.current?.click()}
+                className="px-4 py-2 bg-blue-600 hover:bg-blue-500 disabled:opacity-60 text-white text-xs font-semibold rounded-lg transition-colors inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"
               >
-                <Film className="w-3.5 h-3.5 text-blue-400" />
-                <span>Edit in Video Editor</span>
+                {isUploading ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Upload className="w-3.5 h-3.5" />
+                )}
+                <span>{isUploading ? 'Storing on Server...' : 'Upload JSON File'}</span>
               </button>
-            )}
-          </div>
+
+              {projectData && (
+                <button
+                  type="button"
+                  id="btn-player-edit-in-editor"
+                  onClick={() => {
+                    setIsPlaying(false);
+                    audioEngine.stopAll();
+                    mediaPool.pauseAll();
+                    onOpenInEditor({
+                      ...projectData,
+                      settings: {
+                        ...projectData.settings,
+                        id: serverMeta?.id || projectData.settings.id,
+                        title: serverMeta?.title || projectData.settings.title,
+                      },
+                    });
+                  }}
+                  className="px-4 py-2 bg-[#141418] hover:bg-[#1d1d24] text-zinc-200 text-xs font-medium rounded-lg border border-zinc-800 transition-colors inline-flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <Film className="w-3.5 h-3.5 text-blue-400" />
+                  <span>Edit in Video Editor</span>
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Status / Feedback Banners */}
@@ -548,7 +559,7 @@ export const EdlPlayerPage: React.FC<EdlPlayerPageProps> = ({
           </div>
         )}
 
-        {uploadSuccessMsg && (
+        {isAuthenticated && uploadSuccessMsg && (
           <div className="p-3.5 rounded-xl bg-emerald-950/25 border border-emerald-800/40 text-emerald-200 text-xs flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
               <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
@@ -581,8 +592,26 @@ export const EdlPlayerPage: React.FC<EdlPlayerPageProps> = ({
           </div>
         )}
 
-        {/* Empty / Initial Upload Dropzone */}
-        {!isLoadingProject && !projectData && (
+        {/* Empty / Initial Upload Dropzone (authenticated only) */}
+        {!isLoadingProject && !projectData && !isAuthenticated && (
+          <div className="bg-[#121216] border border-zinc-800 rounded-xl p-12 text-center flex flex-col items-center gap-4">
+            <h2 className="font-['Outfit'] text-lg font-semibold text-white">
+              Unable to load this project
+            </h2>
+            <p className="text-sm text-zinc-400 max-w-md mx-auto">
+              Return to the Project Gallery to choose an available video.
+            </p>
+            <button
+              type="button"
+              onClick={() => onNavigate('/gallery')}
+              className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer"
+            >
+              Back to Gallery
+            </button>
+          </div>
+        )}
+
+        {!isLoadingProject && !projectData && isAuthenticated && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             <div
               onDragOver={(e) => {

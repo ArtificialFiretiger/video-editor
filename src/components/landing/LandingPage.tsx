@@ -10,9 +10,17 @@ import cardGalleryArchiveImg from '../../../editor.jpg';
 
 interface LandingPageProps {
   onNavigate: (path: string) => void;
+  isAuthenticated?: boolean;
+  onOpenLogin?: () => void;
+  onLogout?: () => void;
 }
 
-export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate }) => {
+export const LandingPage: React.FC<LandingPageProps> = ({
+  onNavigate,
+  isAuthenticated = false,
+  onOpenLogin,
+  onLogout,
+}) => {
   const [serverProjects, setServerProjects] = useState<ServerProjectMeta[]>([]);
   const [heroImgFailed, setHeroImgFailed] = useState(false);
   const [playerImgFailed, setPlayerImgFailed] = useState(false);
@@ -33,6 +41,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate }) => {
         onNavigate={onNavigate}
         primaryActionLabel="Open Video Editor"
         primaryActionPath="/editor"
+        isAuthenticated={isAuthenticated}
+        onOpenLogin={onOpenLogin}
+        onLogout={onLogout}
       />
 
       <main className="flex-1">

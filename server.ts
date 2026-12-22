@@ -70,6 +70,172 @@ function sanitizeFilename(raw: unknown, fallbackTitle: string): string {
   return cleaned.endsWith('.json') ? cleaned : `${cleaned}.json`;
 }
 
+const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+const LOGIN_WINDOW_MS = 5 * 60 * 1000;
+const LOGIN_MAX_ATTEMPTS = 12;
+
+const PBKDF2_ITERS = 120000;
+const DEFAULT_USER_SALT = 'cef8f430659192b012f3bd1a2327b4c0';
+const DEFAULT_USER_HASH = '064ce71c326379e2bd15b423104b05dfe4dba04dd11984084e32bec7ad3f4537';
+const DEFAULT_PASS_SALT = 'd8e7afbd6013e54b284997fd00f811db';
+const DEFAULT_PASS_HASH = '2c29e12a472e57c272d330a328d51f55b1e95d08b6630b2f0fdff7741b54b0d0';
+
+interface SessionEntry {
+  username: string;
+  expiresAt: number;
+}
+
+const activeSessions = new Map<string, SessionEntry>();
+const loginAttemptsByIp = new Map<string, number[]>();
+
+function sha256Hex(value: string): string {
+  return crypto.createHash('sha256').update(value).digest('hex');
+}
+
+function timingSafeStringEqual(a: string, b: string): boolean {
+  const bufA = Buffer.from(a, 'utf-8');
+  const bufB = Buffer.from(b, 'utf-8');
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+function verifyPbkdf2(input: string, saltHex: string, expectedHashHex: string): boolean {
+  if (!input) return false;
+  const saltBuf = Buffer.from(saltHex, 'hex');
+  const expectedBuf = Buffer.from(expectedHashHex, 'hex');
+  const derivedBuf = crypto.pbkdf2Sync(input, saltBuf, PBKDF2_ITERS, 32, 'sha256');
+  if (derivedBuf.length !== expectedBuf.length) return false;
+  return crypto.timingSafeEqual(derivedBuf, expectedBuf);
+}
+
+function verifyCredentials(username: string, password: string): boolean {
+  const envUser = (process.env.EDITOR_USERNAME || '').trim();
+  const envPass = process.env.EDITOR_PASSWORD || '';
+
+  const userOk = envUser
+    ? timingSafeStringEqual(username, envUser)
+    : verifyPbkdf2(username, DEFAULT_USER_SALT, DEFAULT_USER_HASH);
+
+  const passOk = envPass
+    ? timingSafeStringEqual(password, envPass)
+    : verifyPbkdf2(password, DEFAULT_PASS_SALT, DEFAULT_PASS_HASH);
+
+  return userOk && passOk;
+}
+
+function pruneExpiredSessions(now = Date.now()): void {
+  for (const [hash, entry] of activeSessions.entries()) {
+    if (entry.expiresAt <= now) {
+      activeSessions.delete(hash);
+    }
+  }
+}
+
+function extractBearerToken(req: express.Request): string | null {
+  const header = req.headers.authorization;
+  if (typeof header !== 'string') return null;
+  const match = header.match(/^Bearer\s+([a-fA-F0-9]{32,128})$/);
+  return match ? match[1] : null;
+}
+
+function getAuthenticatedSession(req: express.Request): SessionEntry | null {
+  const token = extractBearerToken(req);
+  if (!token) return null;
+  pruneExpiredSessions();
+  const tokenHash = sha256Hex(token);
+  const session = activeSessions.get(tokenHash);
+  if (!session || session.expiresAt <= Date.now()) {
+    return null;
+  }
+  return session;
+}
+
+function requireAuth(
+  req: express.Request,
+  res: express.Response,
+  next: express.NextFunction
+): void {
+  const session = getAuthenticatedSession(req);
+  if (!session) {
+    res.status(401).json({ error: 'Authentication required. Please log in to modify gallery projects.' });
+    return;
+  }
+  next();
+}
+
+function isLoginRateLimited(ip: string): boolean {
+  const now = Date.now();
+  const recent = (loginAttemptsByIp.get(ip) || []).filter((ts) => now - ts < LOGIN_WINDOW_MS);
+  if (recent.length >= LOGIN_MAX_ATTEMPTS) {
+    loginAttemptsByIp.set(ip, recent);
+    return true;
+  }
+  return false;
+}
+
+function recordFailedLoginAttempt(ip: string): void {
+  const now = Date.now();
+  const recent = (loginAttemptsByIp.get(ip) || []).filter((ts) => now - ts < LOGIN_WINDOW_MS);
+  recent.push(now);
+  loginAttemptsByIp.set(ip, recent);
+}
+
+const authRouter = express.Router();
+
+authRouter.post('/login', async (req, res) => {
+  const ip = req.ip || req.socket.remoteAddress || 'unknown';
+  if (isLoginRateLimited(ip)) {
+    res.status(429).json({ error: 'Too many login attempts. Please wait a few minutes and try again.' });
+    return;
+  }
+
+  const body = req.body as Record<string, unknown> | undefined;
+  const username = typeof body?.username === 'string' ? body.username.trim() : '';
+  const password = typeof body?.password === 'string' ? body.password : '';
+
+  if (!verifyCredentials(username, password)) {
+    recordFailedLoginAttempt(ip);
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    res.status(401).json({ error: 'Invalid username or password.' });
+    return;
+  }
+
+  pruneExpiredSessions();
+  const token = crypto.randomBytes(32).toString('hex');
+  const tokenHash = sha256Hex(token);
+  const expiresAt = Date.now() + SESSION_TTL_MS;
+  activeSessions.set(tokenHash, { username, expiresAt });
+  loginAttemptsByIp.delete(ip);
+
+  res.json({
+    authenticated: true,
+    username,
+    token,
+    expiresAt,
+  });
+});
+
+authRouter.get('/me', (req, res) => {
+  const session = getAuthenticatedSession(req);
+  if (!session) {
+    res.status(401).json({ authenticated: false, error: 'Not authenticated.' });
+    return;
+  }
+  res.json({
+    authenticated: true,
+    username: session.username,
+    expiresAt: session.expiresAt,
+  });
+});
+
+authRouter.post('/logout', (req, res) => {
+  const token = extractBearerToken(req);
+  if (token) {
+    activeSessions.delete(sha256Hex(token));
+  }
+  res.json({ authenticated: false });
+});
+
 const projectsRouter = express.Router();
 
 // List all stored JSON projects on the server
@@ -103,7 +269,7 @@ projectsRouter.get('/', async (_req, res) => {
 });
 
 // Upload & store a project EDL JSON file on the server
-projectsRouter.post('/', async (req, res) => {
+projectsRouter.post('/', requireAuth, async (req, res) => {
   try {
     const body = req.body as Record<string, unknown> | undefined;
     if (!body || typeof body !== 'object') {
@@ -258,7 +424,7 @@ projectsRouter.post('/', async (req, res) => {
 });
 
 // Overwrite an existing project EDL JSON file on the server
-projectsRouter.put('/:id', async (req, res) => {
+projectsRouter.put('/:id', requireAuth, async (req, res) => {
   try {
     const filePath = resolveSafeProjectFile(req.params.id);
     if (!filePath) {
@@ -434,7 +600,7 @@ projectsRouter.get('/:id', async (req, res) => {
 });
 
 // Update stored project title by ID
-projectsRouter.patch('/:id', async (req, res) => {
+projectsRouter.patch('/:id', requireAuth, async (req, res) => {
   try {
     const filePath = resolveSafeProjectFile(req.params.id);
     if (!filePath) {
@@ -472,7 +638,7 @@ projectsRouter.patch('/:id', async (req, res) => {
 });
 
 // Delete a stored project JSON by ID
-projectsRouter.delete('/:id', async (req, res) => {
+projectsRouter.delete('/:id', requireAuth, async (req, res) => {
   try {
     const filePath = resolveSafeProjectFile(req.params.id);
     if (!filePath) {
@@ -490,6 +656,8 @@ projectsRouter.delete('/:id', async (req, res) => {
   }
 });
 
+app.use('/api/auth', authRouter);
+app.use('/videoeditor/api/auth', authRouter);
 app.use('/api/projects', projectsRouter);
 app.use('/videoeditor/api/projects', projectsRouter);
 

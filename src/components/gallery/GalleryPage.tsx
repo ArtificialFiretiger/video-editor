@@ -27,9 +27,18 @@ import { formatDuration } from '../../utils/timeFormat';
 interface GalleryPageProps {
   onNavigate: (path: string) => void;
   onOpenInEditor: (projectData: ProjectData) => void;
+  isAuthenticated: boolean;
+  onOpenLogin: () => void;
+  onLogout: () => void;
 }
 
-export const GalleryPage: React.FC<GalleryPageProps> = ({ onNavigate, onOpenInEditor }) => {
+export const GalleryPage: React.FC<GalleryPageProps> = ({
+  onNavigate,
+  onOpenInEditor,
+  isAuthenticated,
+  onOpenLogin,
+  onLogout,
+}) => {
   const [projects, setProjects] = useState<ServerProjectMeta[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isUploading, setIsUploading] = useState<boolean>(false);
@@ -168,6 +177,9 @@ export const GalleryPage: React.FC<GalleryPageProps> = ({ onNavigate, onOpenInEd
         onNavigate={onNavigate}
         primaryActionLabel="Open Video Editor"
         primaryActionPath="/editor"
+        isAuthenticated={isAuthenticated}
+        onOpenLogin={onOpenLogin}
+        onLogout={onLogout}
       />
 
       <main className="flex-1 max-w-[1200px] w-full mx-auto px-6 py-10">
@@ -182,34 +194,36 @@ export const GalleryPage: React.FC<GalleryPageProps> = ({ onNavigate, onOpenInEd
             </p>
           </div>
 
-          <div className="flex items-center gap-3 shrink-0">
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".json,application/json"
-              className="hidden"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) {
-                  void handleUploadFile(file);
-                }
-                e.target.value = '';
-              }}
-            />
-            <button
-              type="button"
-              disabled={isUploading}
-              onClick={() => fileInputRef.current?.click()}
-              className="px-4 py-2 bg-blue-600 hover:bg-blue-500 disabled:opacity-60 text-white text-xs font-semibold rounded-lg transition-colors inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"
-            >
-              {isUploading ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <Upload className="w-3.5 h-3.5" />
-              )}
-              <span>{isUploading ? 'Uploading...' : 'Upload JSON to Gallery'}</span>
-            </button>
-          </div>
+          {isAuthenticated && (
+            <div className="flex items-center gap-3 shrink-0">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".json,application/json"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) {
+                    void handleUploadFile(file);
+                  }
+                  e.target.value = '';
+                }}
+              />
+              <button
+                type="button"
+                disabled={isUploading}
+                onClick={() => fileInputRef.current?.click()}
+                className="px-4 py-2 bg-blue-600 hover:bg-blue-500 disabled:opacity-60 text-white text-xs font-semibold rounded-lg transition-colors inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"
+              >
+                {isUploading ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Upload className="w-3.5 h-3.5" />
+                )}
+                <span>{isUploading ? 'Uploading...' : 'Upload JSON to Gallery'}</span>
+              </button>
+            </div>
+          )}
         </div>
 
         {errorMsg && (
@@ -234,27 +248,31 @@ export const GalleryPage: React.FC<GalleryPageProps> = ({ onNavigate, onOpenInEd
                 No JSON projects stored on the server yet
               </h2>
               <p className="text-sm text-zinc-400 mt-1 max-w-md mx-auto">
-                Export a project JSON from the Video Editor, then upload it in the Video Player or right here to save it to the gallery.
+                {isAuthenticated
+                  ? 'Export a project JSON from the Video Editor, then upload it in the Video Player or right here to save it to the gallery.'
+                  : 'Check back later or log in to add and manage video projects.'}
               </p>
             </div>
-            <div className="flex flex-wrap items-center justify-center gap-3 mt-2">
-              <button
-                type="button"
-                onClick={() => onNavigate('/player')}
-                className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold rounded-lg transition-colors inline-flex items-center gap-2 cursor-pointer"
-              >
-                <Upload className="w-3.5 h-3.5" />
-                <span>Go to Video Player</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => onNavigate('/editor')}
-                className="px-4 py-2 bg-[#1a1a20] hover:bg-[#23232b] text-zinc-200 text-xs font-medium rounded-lg border border-zinc-800 transition-colors inline-flex items-center gap-2 cursor-pointer"
-              >
-                <Film className="w-3.5 h-3.5" />
-                <span>Open Video Editor</span>
-              </button>
-            </div>
+            {isAuthenticated && (
+              <div className="flex flex-wrap items-center justify-center gap-3 mt-2">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('/player')}
+                  className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold rounded-lg transition-colors inline-flex items-center gap-2 cursor-pointer"
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>Go to Video Player</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('/editor')}
+                  className="px-4 py-2 bg-[#1a1a20] hover:bg-[#23232b] text-zinc-200 text-xs font-medium rounded-lg border border-zinc-800 transition-colors inline-flex items-center gap-2 cursor-pointer"
+                >
+                  <Film className="w-3.5 h-3.5" />
+                  <span>Open Video Editor</span>
+                </button>
+              </div>
+            )}
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -290,7 +308,7 @@ export const GalleryPage: React.FC<GalleryPageProps> = ({ onNavigate, onOpenInEd
                   {/* Card Body */}
                   <div className="p-5 flex-1 flex flex-col justify-between gap-4">
                     <div>
-                      {editingId === proj.id ? (
+                      {isAuthenticated && editingId === proj.id ? (
                         <form
                           onSubmit={(e) => void handleSaveRename(proj.id, e)}
                           onClick={(e) => e.stopPropagation()}
@@ -337,15 +355,17 @@ export const GalleryPage: React.FC<GalleryPageProps> = ({ onNavigate, onOpenInEd
                           <h2 className="font-['Outfit'] text-base font-semibold text-white truncate">
                             {proj.title}
                           </h2>
-                          <button
-                            type="button"
-                            onClick={(e) => startEditing(proj, e)}
-                            className="p-1.5 text-zinc-400 hover:text-white hover:bg-zinc-800 rounded-md transition-colors cursor-pointer shrink-0"
-                            title="Rename project"
-                            aria-label={`Rename ${proj.title}`}
-                          >
-                            <Pencil className="w-3.5 h-3.5" />
-                          </button>
+                          {isAuthenticated && (
+                            <button
+                              type="button"
+                              onClick={(e) => startEditing(proj, e)}
+                              className="p-1.5 text-zinc-400 hover:text-white hover:bg-zinc-800 rounded-md transition-colors cursor-pointer shrink-0"
+                              title="Rename project"
+                              aria-label={`Rename ${proj.title}`}
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
+                          )}
                         </div>
                       )}
                       <div className="mt-1.5 text-xs text-zinc-400 flex items-center gap-2 flex-wrap">
@@ -383,39 +403,45 @@ export const GalleryPage: React.FC<GalleryPageProps> = ({ onNavigate, onOpenInEd
                           e.stopPropagation();
                           onNavigate(`/player/${proj.id}?autoplay=1`);
                         }}
-                        className="py-2 px-3 bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold rounded-lg transition-colors inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                        className={`${
+                          isAuthenticated ? '' : 'w-full'
+                        } py-2 px-3 bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold rounded-lg transition-colors inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer`}
                       >
                         <Play className="w-3.5 h-3.5" />
                         <span>Play</span>
                       </button>
 
-                      <button
-                        type="button"
-                        disabled={openingEditorId === proj.id}
-                        onClick={(e) => void handleEditInEditor(proj.id, e)}
-                        className="flex-1 py-2 px-3 bg-[#1a1a20] hover:bg-[#24242d] disabled:opacity-60 text-zinc-100 text-xs font-semibold rounded-lg border border-zinc-800 hover:border-zinc-700 transition-colors inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
-                      >
-                        {openingEditorId === proj.id ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-400" />
-                        ) : (
-                          <Film className="w-3.5 h-3.5 text-blue-400" />
-                        )}
-                        <span>{openingEditorId === proj.id ? 'Opening...' : 'Edit in Video Editor'}</span>
-                      </button>
+                      {isAuthenticated && (
+                        <>
+                          <button
+                            type="button"
+                            disabled={openingEditorId === proj.id}
+                            onClick={(e) => void handleEditInEditor(proj.id, e)}
+                            className="flex-1 py-2 px-3 bg-[#1a1a20] hover:bg-[#24242d] disabled:opacity-60 text-zinc-100 text-xs font-semibold rounded-lg border border-zinc-800 hover:border-zinc-700 transition-colors inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                          >
+                            {openingEditorId === proj.id ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-400" />
+                            ) : (
+                              <Film className="w-3.5 h-3.5 text-blue-400" />
+                            )}
+                            <span>{openingEditorId === proj.id ? 'Opening...' : 'Edit in Video Editor'}</span>
+                          </button>
 
-                      <button
-                        type="button"
-                        onClick={(e) => handleDelete(proj.id, e)}
-                        className={`py-2 px-2.5 rounded-lg text-xs transition-colors inline-flex items-center gap-1 shrink-0 cursor-pointer ${
-                          isConfirming
-                            ? 'bg-red-600 hover:bg-red-500 text-white font-semibold'
-                            : 'text-zinc-400 hover:text-red-400 hover:bg-zinc-900 border border-zinc-800'
-                        }`}
-                        title={isConfirming ? 'Confirm delete from server' : 'Delete from server gallery'}
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                        {isConfirming && <span>Confirm</span>}
-                      </button>
+                          <button
+                            type="button"
+                            onClick={(e) => handleDelete(proj.id, e)}
+                            className={`py-2 px-2.5 rounded-lg text-xs transition-colors inline-flex items-center gap-1 shrink-0 cursor-pointer ${
+                              isConfirming
+                                ? 'bg-red-600 hover:bg-red-500 text-white font-semibold'
+                                : 'text-zinc-400 hover:text-red-400 hover:bg-zinc-900 border border-zinc-800'
+                            }`}
+                            title={isConfirming ? 'Confirm delete from server' : 'Delete from server gallery'}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            {isConfirming && <span>Confirm</span>}
+                          </button>
+                        </>
+                      )}
                     </div>
                   </div>
                 </article>

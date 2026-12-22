@@ -4,6 +4,8 @@ declare(strict_types=1);
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store, no-cache, must-revalidate');
 
+require_once __DIR__ . '/auth_lib.php';
+
 function respondJson(int $status, array $payload): void {
     http_response_code($status);
     echo json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
@@ -19,12 +21,11 @@ if (!is_dir($dataDir)) {
     }
 }
 
-// Protect data directories from directory listing
-foreach ([$baseDataRoot, $dataDir] as $dir) {
-    $guardFile = $dir . DIRECTORY_SEPARATOR . 'index.php';
-    if (!file_exists($guardFile)) {
-        @file_put_contents($guardFile, "<?php http_response_code(403);\n");
-    }
+// Protect data directories from directory listing and direct web access
+ensureDataDirectorySecurity($baseDataRoot);
+$projGuardFile = $dataDir . DIRECTORY_SEPARATOR . 'index.php';
+if (!file_exists($projGuardFile)) {
+    @file_put_contents($projGuardFile, "<?php http_response_code(403);\n");
 }
 
 $realDataDir = realpath($dataDir);
@@ -254,6 +255,14 @@ if ($method === 'POST' && isset($_GET['_method']) && is_string($_GET['_method'])
 }
 
 $projectId = isset($_GET['id']) && is_string($_GET['id']) ? trim($_GET['id']) : '';
+
+// Protect all mutating routes with server-side Bearer token verification
+if ($method !== 'GET') {
+    $session = getAuthenticatedSession($baseDataRoot);
+    if ($session === null) {
+        respondJson(401, ['error' => 'Authentication required. Please log in to modify gallery projects.']);
+    }
+}
 
 if ($method === 'GET' && $projectId === '') {
     $projects = [];

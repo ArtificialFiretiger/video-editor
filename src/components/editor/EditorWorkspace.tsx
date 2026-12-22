@@ -24,12 +24,14 @@ import { formatDuration } from '../../utils/timeFormat';
 
 interface EditorWorkspaceProps {
   onNavigate: (path: string) => void;
+  onLogout?: () => void;
   pendingProjectToLoad?: ProjectData | null;
   onClearPendingProject?: () => void;
 }
 
 export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
   onNavigate,
+  onLogout,
   pendingProjectToLoad,
   onClearPendingProject,
 }) => {
@@ -455,6 +457,16 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
           mediaPool.pauseAll();
           onNavigate(path);
         }}
+        onLogout={
+          onLogout
+            ? () => {
+                setIsPlaying(false);
+                audioEngine.stopAll();
+                mediaPool.pauseAll();
+                onLogout();
+              }
+            : undefined
+        }
         isLoadingSamples={isLoadingSamples}
       />
 
