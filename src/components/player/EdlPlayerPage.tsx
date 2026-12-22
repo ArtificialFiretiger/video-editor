@@ -12,11 +12,14 @@ import {
   Loader2,
   Film,
   CheckCircle2,
+  Info,
 } from 'lucide-react';
 import { SiteHeader } from '../layout/SiteHeader';
+import { ProjectInfoModal } from '../gallery/ProjectInfoModal';
 import {
   MediaItem,
   ProjectData,
+  ProjectEdlJson,
   ServerProjectMeta,
 } from '../../types';
 import {
@@ -55,6 +58,8 @@ export const EdlPlayerPage: React.FC<EdlPlayerPageProps> = ({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [serverMeta, setServerMeta] = useState<ServerProjectMeta | null>(null);
+  const [serverEdl, setServerEdl] = useState<ProjectEdlJson | null>(null);
+  const [isInfoOpen, setIsInfoOpen] = useState<boolean>(false);
   const [projectData, setProjectData] = useState<ProjectData | null>(null);
   const [mediaMap, setMediaMap] = useState<Map<string, MediaItem>>(new Map());
   const [missingSourceNames, setMissingSourceNames] = useState<string[]>([]);
@@ -203,6 +208,7 @@ export const EdlPlayerPage: React.FC<EdlPlayerPageProps> = ({
         if (cancelled) return;
         const parsed = parseEdlJsonToProjectData(loadedEdl);
         setServerMeta(meta);
+        setServerEdl(loadedEdl);
         setProjectData(parsed.projectData);
         setMissingSourceNames(parsed.missingSourceNames);
         setIsLoadingProject(false);
@@ -232,6 +238,7 @@ export const EdlPlayerPage: React.FC<EdlPlayerPageProps> = ({
       const parsed = parseEdlJsonToProjectData(storedEdl);
 
       setServerMeta(meta);
+      setServerEdl(storedEdl);
       setProjectData(parsed.projectData);
       setMissingSourceNames(parsed.missingSourceNames);
       setUploadSuccessMsg(`Saved "${meta.filename}" to server and pulled source media.`);
@@ -493,59 +500,75 @@ export const EdlPlayerPage: React.FC<EdlPlayerPageProps> = ({
             )}
           </div>
 
-          {isAuthenticated && (
+          {(projectData || isAuthenticated) && (
             <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".json,application/json"
-                className="hidden"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (file) {
-                    void handleJsonFileUpload(file);
-                  }
-                  e.target.value = '';
-                }}
-              />
-
-              <button
-                type="button"
-                id="btn-upload-player-json"
-                disabled={isUploading}
-                onClick={() => fileInputRef.current?.click()}
-                className="px-4 py-2 bg-blue-600 hover:bg-blue-500 disabled:opacity-60 text-white text-xs font-semibold rounded-lg transition-colors inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"
-              >
-                {isUploading ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <Upload className="w-3.5 h-3.5" />
-                )}
-                <span>{isUploading ? 'Storing on Server...' : 'Upload JSON File'}</span>
-              </button>
-
               {projectData && (
                 <button
                   type="button"
-                  id="btn-player-edit-in-editor"
-                  onClick={() => {
-                    setIsPlaying(false);
-                    audioEngine.stopAll();
-                    mediaPool.pauseAll();
-                    onOpenInEditor({
-                      ...projectData,
-                      settings: {
-                        ...projectData.settings,
-                        id: serverMeta?.id || projectData.settings.id,
-                        title: serverMeta?.title || projectData.settings.title,
-                      },
-                    });
-                  }}
+                  id="btn-player-show-info"
+                  onClick={() => setIsInfoOpen(true)}
                   className="px-4 py-2 bg-[#141418] hover:bg-[#1d1d24] text-zinc-200 text-xs font-medium rounded-lg border border-zinc-800 transition-colors inline-flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
                 >
-                  <Film className="w-3.5 h-3.5 text-blue-400" />
-                  <span>Edit in Video Editor</span>
+                  <Info className="w-3.5 h-3.5 text-zinc-400" />
+                  <span>Show Info</span>
                 </button>
+              )}
+
+              {isAuthenticated && (
+                <>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept=".json,application/json"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) {
+                        void handleJsonFileUpload(file);
+                      }
+                      e.target.value = '';
+                    }}
+                  />
+
+                  <button
+                    type="button"
+                    id="btn-upload-player-json"
+                    disabled={isUploading}
+                    onClick={() => fileInputRef.current?.click()}
+                    className="px-4 py-2 bg-blue-600 hover:bg-blue-500 disabled:opacity-60 text-white text-xs font-semibold rounded-lg transition-colors inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"
+                  >
+                    {isUploading ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Upload className="w-3.5 h-3.5" />
+                    )}
+                    <span>{isUploading ? 'Storing on Server...' : 'Upload JSON File'}</span>
+                  </button>
+
+                  {projectData && (
+                    <button
+                      type="button"
+                      id="btn-player-edit-in-editor"
+                      onClick={() => {
+                        setIsPlaying(false);
+                        audioEngine.stopAll();
+                        mediaPool.pauseAll();
+                        onOpenInEditor({
+                          ...projectData,
+                          settings: {
+                            ...projectData.settings,
+                            id: serverMeta?.id || projectData.settings.id,
+                            title: serverMeta?.title || projectData.settings.title,
+                          },
+                        });
+                      }}
+                      className="px-4 py-2 bg-[#141418] hover:bg-[#1d1d24] text-zinc-200 text-xs font-medium rounded-lg border border-zinc-800 transition-colors inline-flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      <Film className="w-3.5 h-3.5 text-blue-400" />
+                      <span>Edit in Video Editor</span>
+                    </button>
+                  )}
+                </>
               )}
             </div>
           )}
@@ -826,6 +849,15 @@ export const EdlPlayerPage: React.FC<EdlPlayerPageProps> = ({
           </div>
         )}
       </main>
+
+      <ProjectInfoModal
+        isOpen={isInfoOpen}
+        meta={serverMeta}
+        edl={serverEdl}
+        isLoading={false}
+        errorMsg={null}
+        onClose={() => setIsInfoOpen(false)}
+      />
     </div>
   );
 };

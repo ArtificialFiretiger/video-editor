@@ -11,9 +11,11 @@ import {
   Pencil,
   Check,
   X,
+  Info,
 } from 'lucide-react';
 import { SiteHeader } from '../layout/SiteHeader';
-import { ProjectData, ServerProjectMeta } from '../../types';
+import { ProjectInfoModal } from './ProjectInfoModal';
+import { ProjectData, ProjectEdlJson, ServerProjectMeta } from '../../types';
 import {
   apiListServerProjects,
   apiGetServerProject,
@@ -48,6 +50,11 @@ export const GalleryPage: React.FC<GalleryPageProps> = ({
   const [editingTitle, setEditingTitle] = useState<string>('');
   const [savingId, setSavingId] = useState<string | null>(null);
   const [openingEditorId, setOpeningEditorId] = useState<string | null>(null);
+  const [infoMeta, setInfoMeta] = useState<ServerProjectMeta | null>(null);
+  const [infoEdl, setInfoEdl] = useState<ProjectEdlJson | null>(null);
+  const [isInfoOpen, setIsInfoOpen] = useState<boolean>(false);
+  const [isInfoLoading, setIsInfoLoading] = useState<boolean>(false);
+  const [infoError, setInfoError] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -153,6 +160,24 @@ export const GalleryPage: React.FC<GalleryPageProps> = ({
       setErrorMsg(err instanceof Error ? err.message : 'Failed to open project in Video Editor.');
     } finally {
       setOpeningEditorId(null);
+    }
+  };
+
+  const handleShowInfo = async (proj: ServerProjectMeta, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setInfoMeta(proj);
+    setInfoEdl(null);
+    setInfoError(null);
+    setIsInfoOpen(true);
+    setIsInfoLoading(true);
+    try {
+      const { meta, edl } = await apiGetServerProject(proj.id);
+      setInfoMeta(meta);
+      setInfoEdl(edl);
+    } catch (err) {
+      setInfoError(err instanceof Error ? err.message : 'Failed to load project details from server.');
+    } finally {
+      setIsInfoLoading(false);
     }
   };
 
@@ -285,21 +310,36 @@ export const GalleryPage: React.FC<GalleryPageProps> = ({
                   className="bg-[#121216] border border-zinc-800 hover:border-zinc-600 rounded-xl overflow-hidden flex flex-col cursor-pointer transition-colors group"
                 >
                   {/* Visual Preview Header */}
-                  <div className="aspect-video bg-[#0d0d11] border-b border-zinc-800 p-5 flex flex-col justify-between relative">
-                    <div className="flex items-center justify-between text-[11px] font-mono tabular-nums text-zinc-400">
+                  <div className="aspect-video bg-[#0d0d11] border-b border-zinc-800 flex flex-col justify-between relative overflow-hidden">
+                    {proj.thumbnail &&
+                      /^(?:data:image\/(?:jpeg|jpg|webp|png);base64,|https?:\/\/|\/)/i.test(
+                        proj.thumbnail.trim()
+                      ) && (
+                        <>
+                          <img
+                            src={proj.thumbnail}
+                            alt={proj.title}
+                            className="absolute inset-0 w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                            loading="lazy"
+                          />
+                          <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/25 to-black/55" />
+                        </>
+                      )}
+
+                    <div className="relative z-10 flex items-center justify-between text-[11px] font-mono tabular-nums text-zinc-200 px-4 pt-3.5 drop-shadow">
                       <span>
                         {proj.width}×{proj.height}
                       </span>
                       <span>{proj.fps} FPS</span>
                     </div>
 
-                    <div className="flex items-center justify-center my-auto">
-                      <div className="w-12 h-12 rounded-full bg-blue-600 group-hover:bg-blue-500 text-white flex items-center justify-center transition-transform duration-150 group-hover:scale-105">
+                    <div className="relative z-10 flex items-center justify-center my-auto">
+                      <div className="w-12 h-12 rounded-full bg-blue-600/95 group-hover:bg-blue-500 text-white flex items-center justify-center shadow-lg transition-transform duration-150 group-hover:scale-105">
                         <Play className="w-5 h-5 ml-0.5" />
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-between text-[11px] text-zinc-400 font-mono tabular-nums">
+                    <div className="relative z-10 flex items-center justify-between text-[11px] text-zinc-200 font-mono tabular-nums px-4 pb-3.5 drop-shadow">
                       <span>{formatDuration(proj.duration)}</span>
                       <span>{proj.clipCount} edit decisions</span>
                     </div>
@@ -396,23 +436,23 @@ export const GalleryPage: React.FC<GalleryPageProps> = ({
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-between gap-2 pt-2">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onNavigate(`/player/${proj.id}?autoplay=1`);
-                        }}
-                        className={`${
-                          isAuthenticated ? '' : 'w-full'
-                        } py-2 px-3 bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold rounded-lg transition-colors inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer`}
-                      >
-                        <Play className="w-3.5 h-3.5" />
-                        <span>Play</span>
-                      </button>
+                    <div className="flex flex-col gap-2 pt-2">
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onNavigate(`/player/${proj.id}?autoplay=1`);
+                          }}
+                          className={`${
+                            isAuthenticated ? '' : 'flex-1'
+                          } py-2 px-3 bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold rounded-lg transition-colors inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer`}
+                        >
+                          <Play className="w-3.5 h-3.5" />
+                          <span>Play</span>
+                        </button>
 
-                      {isAuthenticated && (
-                        <>
+                        {isAuthenticated ? (
                           <button
                             type="button"
                             disabled={openingEditorId === proj.id}
@@ -425,6 +465,28 @@ export const GalleryPage: React.FC<GalleryPageProps> = ({
                               <Film className="w-3.5 h-3.5 text-blue-400" />
                             )}
                             <span>{openingEditorId === proj.id ? 'Opening...' : 'Edit in Video Editor'}</span>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={(e) => void handleShowInfo(proj, e)}
+                            className="flex-1 py-2 px-3 bg-[#1a1a20] hover:bg-[#24242d] text-zinc-100 text-xs font-semibold rounded-lg border border-zinc-800 hover:border-zinc-700 transition-colors inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                          >
+                            <Info className="w-3.5 h-3.5 text-zinc-400" />
+                            <span>Show Info</span>
+                          </button>
+                        )}
+                      </div>
+
+                      {isAuthenticated && (
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={(e) => void handleShowInfo(proj, e)}
+                            className="flex-1 py-2 px-3 bg-[#1a1a20] hover:bg-[#24242d] text-zinc-200 text-xs font-medium rounded-lg border border-zinc-800 hover:border-zinc-700 transition-colors inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                          >
+                            <Info className="w-3.5 h-3.5 text-zinc-400" />
+                            <span>Show Info</span>
                           </button>
 
                           <button
@@ -440,7 +502,7 @@ export const GalleryPage: React.FC<GalleryPageProps> = ({
                             <Trash2 className="w-3.5 h-3.5" />
                             {isConfirming && <span>Confirm</span>}
                           </button>
-                        </>
+                        </div>
                       )}
                     </div>
                   </div>
@@ -450,6 +512,15 @@ export const GalleryPage: React.FC<GalleryPageProps> = ({
           </div>
         )}
       </main>
+
+      <ProjectInfoModal
+        isOpen={isInfoOpen}
+        meta={infoMeta}
+        edl={infoEdl}
+        isLoading={isInfoLoading}
+        errorMsg={infoError}
+        onClose={() => setIsInfoOpen(false)}
+      />
     </div>
   );
 };

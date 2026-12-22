@@ -219,5 +219,7 @@ export interface ServerProjectMeta {
   sourceCount: number;
   sourceUrls: string[];
   textOverlayCount: number;
+  thumbnail?: string;
+  thumbnailTime?: number;
 }
 

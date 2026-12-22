@@ -224,6 +224,25 @@ function normalizeProjectRecord(string $id, array $body): array {
         'textOverlayCount' => $textOverlayCount,
     ];
 
+    $thumbRaw = $body['thumbnail'] ?? null;
+    if (is_string($thumbRaw)) {
+        $thumbTrim = trim($thumbRaw);
+        if (
+            $thumbTrim !== '' &&
+            strlen($thumbTrim) <= 350000 &&
+            (preg_match('/^data:image\/(?:jpeg|jpg|webp|png);base64,[A-Za-z0-9+\/=]+$/i', $thumbTrim) ||
+                preg_match('/^(?:https?:\/\/|\/)/i', $thumbTrim))
+        ) {
+            $meta['thumbnail'] = strlen($thumbTrim) > 2048 && strpos(strtolower($thumbTrim), 'data:') !== 0
+                ? substr($thumbTrim, 0, 2048)
+                : $thumbTrim;
+        }
+    }
+
+    if (isset($body['thumbnailTime']) && is_numeric($body['thumbnailTime']) && (float)$body['thumbnailTime'] >= 0) {
+        $meta['thumbnailTime'] = round((float)$body['thumbnailTime'], 3);
+    }
+
     return [
         'meta' => $meta,
         'edl' => $normalizedEdl,
@@ -354,8 +373,23 @@ if ($method === 'PUT') {
         respondJson(404, ['error' => 'Project JSON not found on server.']);
     }
 
+    $existingMeta = null;
+    $existingRaw = @file_get_contents($filePath);
+    if (is_string($existingRaw)) {
+        $existingDecoded = json_decode($existingRaw, true);
+        if (is_array($existingDecoded) && isset($existingDecoded['meta']) && is_array($existingDecoded['meta'])) {
+            $existingMeta = $existingDecoded['meta'];
+        }
+    }
+
     $body = readJsonRequestBody();
     $record = normalizeProjectRecord($projectId, $body);
+    if (!array_key_exists('thumbnail', $body) && is_array($existingMeta) && isset($existingMeta['thumbnail'])) {
+        $record['meta']['thumbnail'] = $existingMeta['thumbnail'];
+    }
+    if (!array_key_exists('thumbnailTime', $body) && is_array($existingMeta) && isset($existingMeta['thumbnailTime'])) {
+        $record['meta']['thumbnailTime'] = $existingMeta['thumbnailTime'];
+    }
     $record['edl']['exportedAt'] = gmdate('c');
 
     $encoded = json_encode($record, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);

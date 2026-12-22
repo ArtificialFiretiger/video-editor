@@ -30,6 +30,8 @@ interface StoredProjectRecord {
     sourceCount: number;
     sourceUrls: string[];
     textOverlayCount: number;
+    thumbnail?: string;
+    thumbnailTime?: number;
   };
   edl: Record<string, unknown>;
 }
@@ -59,6 +61,27 @@ function containsEmbeddedMedia(sources: unknown[]): boolean {
     const candidate = item.sourceUrl ?? item.url ?? item.originalUrl;
     return typeof candidate === 'string' && /^data:(?:video|audio|image)\//i.test(candidate.trim());
   });
+}
+
+const THUMBNAIL_DATA_URL_RE = /^data:image\/(?:jpeg|jpg|webp|png);base64,[A-Za-z0-9+/=]+$/i;
+const MAX_THUMBNAIL_LENGTH = 350_000;
+
+function sanitizeThumbnail(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > MAX_THUMBNAIL_LENGTH) return undefined;
+  if (THUMBNAIL_DATA_URL_RE.test(trimmed)) return trimmed;
+  if (/^(?:https?:\/\/|\/)/i.test(trimmed) && !/^(?:javascript:|vbscript:)/i.test(trimmed)) {
+    return trimmed.slice(0, 2048);
+  }
+  return undefined;
+}
+
+function sanitizeThumbnailTime(raw: unknown): number | undefined {
+  if (raw === undefined || raw === null || raw === '') return undefined;
+  const num = Number(raw);
+  if (!Number.isFinite(num) || num < 0) return undefined;
+  return Math.round(num * 1000) / 1000;
 }
 
 function sanitizeFilename(raw: unknown, fallbackTitle: string): string {
@@ -398,6 +421,9 @@ projectsRouter.post('/', requireAuth, async (req, res) => {
       editDecisions: sanitizedDecisions,
     };
 
+    const thumbnail = sanitizeThumbnail(body.thumbnail);
+    const thumbnailTime = sanitizeThumbnailTime(body.thumbnailTime);
+
     const meta: StoredProjectRecord['meta'] = {
       id,
       title,
@@ -411,6 +437,8 @@ projectsRouter.post('/', requireAuth, async (req, res) => {
       sourceCount: sanitizedSources.length,
       sourceUrls,
       textOverlayCount,
+      ...(thumbnail ? { thumbnail } : {}),
+      ...(thumbnailTime !== undefined ? { thumbnailTime } : {}),
     };
 
     const record: StoredProjectRecord = { meta, edl: normalizedEdl };
@@ -435,6 +463,17 @@ projectsRouter.put('/:id', requireAuth, async (req, res) => {
     if (!fs.existsSync(filePath)) {
       res.status(404).json({ error: 'Project JSON not found on server.' });
       return;
+    }
+
+    let existingMeta: StoredProjectRecord['meta'] | null = null;
+    try {
+      const existingRaw = await fs.promises.readFile(filePath, 'utf-8');
+      const existingParsed = JSON.parse(existingRaw) as StoredProjectRecord;
+      if (existingParsed && existingParsed.meta) {
+        existingMeta = existingParsed.meta;
+      }
+    } catch {
+      existingMeta = null;
     }
 
     const body = req.body as Record<string, unknown> | undefined;
@@ -551,6 +590,15 @@ projectsRouter.put('/:id', requireAuth, async (req, res) => {
       editDecisions: sanitizedDecisions,
     };
 
+    const hasThumbnailField = Object.prototype.hasOwnProperty.call(body, 'thumbnail');
+    const nextThumbnail = hasThumbnailField
+      ? sanitizeThumbnail(body.thumbnail)
+      : sanitizeThumbnail(existingMeta?.thumbnail);
+    const hasThumbnailTimeField = Object.prototype.hasOwnProperty.call(body, 'thumbnailTime');
+    const nextThumbnailTime = hasThumbnailTimeField
+      ? sanitizeThumbnailTime(body.thumbnailTime)
+      : sanitizeThumbnailTime(existingMeta?.thumbnailTime);
+
     const meta: StoredProjectRecord['meta'] = {
       id,
       title,
@@ -564,6 +612,8 @@ projectsRouter.put('/:id', requireAuth, async (req, res) => {
       sourceCount: sanitizedSources.length,
       sourceUrls,
       textOverlayCount,
+      ...(nextThumbnail ? { thumbnail: nextThumbnail } : {}),
+      ...(nextThumbnailTime !== undefined ? { thumbnailTime: nextThumbnailTime } : {}),
     };
 
     const record: StoredProjectRecord = { meta, edl: normalizedEdl };

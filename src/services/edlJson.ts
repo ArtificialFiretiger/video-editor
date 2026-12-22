@@ -429,7 +429,8 @@ export async function apiGetServerProject(
 }
 
 export async function apiSaveProjectToGallery(
-  project: ProjectData
+  project: ProjectData,
+  options?: { thumbnail?: string | null; thumbnailTime?: number }
 ): Promise<{ meta: ServerProjectMeta; edl: ProjectEdlJson }> {
   const edl = buildEdlJsonFromProject(project);
   const safeBase =
@@ -439,19 +440,28 @@ export async function apiSaveProjectToGallery(
       .replace(/^_+|_+$/g, '') || 'project';
   const filename = `${safeBase}.json`;
 
+  const body: Record<string, unknown> = {
+    filename,
+    edl,
+  };
+  if (options && options.thumbnail !== undefined) {
+    body.thumbnail = options.thumbnail;
+  }
+  if (options && options.thumbnailTime !== undefined) {
+    body.thumbnailTime = options.thumbnailTime;
+  }
+
   return serverRequest<{ meta: ServerProjectMeta; edl: ProjectEdlJson }>({
     method: 'POST',
-    body: {
-      filename,
-      edl,
-    },
+    body,
     defaultError: 'Failed to save project JSON to server gallery.',
   });
 }
 
 export async function apiOverwriteProjectInGallery(
   id: string,
-  project: ProjectData
+  project: ProjectData,
+  options?: { thumbnail?: string | null; thumbnailTime?: number }
 ): Promise<{ meta: ServerProjectMeta; edl: ProjectEdlJson }> {
   const edl = buildEdlJsonFromProject(project);
   edl.project.id = id;
@@ -462,13 +472,21 @@ export async function apiOverwriteProjectInGallery(
       .replace(/^_+|_+$/g, '') || 'project';
   const filename = `${safeBase}.json`;
 
+  const body: Record<string, unknown> = {
+    filename,
+    edl,
+  };
+  if (options && options.thumbnail !== undefined) {
+    body.thumbnail = options.thumbnail;
+  }
+  if (options && options.thumbnailTime !== undefined) {
+    body.thumbnailTime = options.thumbnailTime;
+  }
+
   return serverRequest<{ meta: ServerProjectMeta; edl: ProjectEdlJson }>({
     method: 'PUT',
     id,
-    body: {
-      filename,
-      edl,
-    },
+    body,
     defaultError: 'Failed to overwrite project JSON on server.',
   });
 }

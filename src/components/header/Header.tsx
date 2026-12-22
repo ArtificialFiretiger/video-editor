@@ -175,7 +175,7 @@ export const Header: React.FC<HeaderProps> = ({
             id="btn-blank-project"
             onClick={onLoadBlankProject}
             className="flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-gray-300 hover:text-white hover:bg-[#2e2e2e] rounded transition-colors"
-            title="Start a fresh blank project (empty timeline)"
+            title="Start a fresh blank project (empty timeline and media library)"
           >
             <FilePlus className="w-3.5 h-3.5 text-blue-400" />
             <span>Blank</span>
